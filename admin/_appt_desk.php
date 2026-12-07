@@ -283,6 +283,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
 
     // ── Helpers about a booking ───────────────────────────────────────────
     function slotOf(a, n) { return (a.slots.filter(function (s) { return s.slot === n; })[0] || {}).therapist_id; }
+    function compOf(a, sid, n) { var row = a.pkg_therapists.filter(function (p) { return p.service_id === sid && p.slot === n; })[0]; return row ? row.therapist_id : undefined; }
     function hasSlotRow(a, n) { return a.slots.some(function (s) { return s.slot === n; }); }
     function missing(a, strict) {
         var m = [];
@@ -469,7 +470,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
                     }).join('') + '</div>' : '') +
                     '<div class="dk-svcs"><span>' + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + (main.status === 'approved' && (waiting.length || done.length) ? ' <small>· in session · ' + tm(main.when) + '</small>' : (waiting.length ? ' <small>· main service</small>' : '')) + '</span>' +
                         main.addons.map(function (x) { return '<span>+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + '</span>'; }).join('') + '</div>' +
-                    '<div class="dk-meta">' + (th ? esc(th) : (main.service.med ? 'Doctor / Nurse' : '<span class="dk-pill p-need">No therapist yet</span>')) + (main.resource_id && RES[main.resource_id] ? ' · ' + esc(RES[main.resource_id].name) : '') + '</div>' +
+                    '<div class="dk-meta">' + (th ? esc(th) : (main.service.med ? 'Doctor' : '<span class="dk-pill p-need">No therapist yet</span>')) + (main.resource_id && RES[main.resource_id] ? ' · ' + esc(RES[main.resource_id].name) : '') + '</div>' +
                     '<div class="dk-pills">' + payPill(main) + '</div>' +
                     (waiting.length ? '<div class="dk-sess">' + waiting.map(function (w) {
                         var wdone = w.status === 'completed', inSession = isCheckedInOrDone(w) && !wdone;
@@ -535,6 +536,18 @@ $DESK_MODAL = !empty($DESK_MODAL);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.open) closeDrawer(); });
 
     function isOvr(sel) { var o = sel.options[sel.selectedIndex]; return o && o.dataset.ovr ? '1' : ''; }
+    function compSelect(a, c, n) {
+        var mainId = slotOf(a, n), ovrId = compOf(a, c.service_id, n), val = ovrId !== undefined ? ovrId : mainId;
+        var opts = D.therapists.filter(function (t) { return c.qual.indexOf(t.id) >= 0; });
+        var others = D.therapists.filter(function (t) { return c.qual.indexOf(t.id) < 0; });
+        function o(t) { return '<option value="' + t.id + '"' + (t.id === val ? ' selected' : '') + '>' + esc(t.name) + (t.on ? '' : ' (off duty)') + '</option>'; }
+        function oOvr(t) { return '<option value="' + t.id + '" data-ovr="1"' + (t.id === val ? ' selected' : '') + '>' + esc(t.name) + (t.on ? '' : ' (off duty)') + '</option>'; }
+        return '<select data-pkgcomp="' + c.service_id + '" data-pkgslot="' + n + '">' +
+            '<option value="__reset__"' + (ovrId === undefined ? ' selected' : '') + '>Same as main' + (mainId && TH[mainId] ? ' (' + esc(TH[mainId].name) + ')' : '') + '</option>' +
+            opts.map(o).join('') +
+            (others.length ? '<optgroup label="Not trained · pick anyway">' + others.map(oOvr).join('') + '</optgroup>' : '') +
+            '</select>';
+    }
     function therSelect(qual, val, attrs, allowAny) {
         var opts = D.therapists.filter(function (t) { return qual.indexOf(t.id) >= 0; });
         // Therapists not trained for it can still be picked on purpose
@@ -569,7 +582,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
             var list = CAT.filter(function (s) { return !q || (s.name + ' ' + s.cat).toLowerCase().indexOf(q) >= 0; }).slice(0, 12);
             h += '<input class="dk-add-q" id="dkAddQ" type="search" placeholder="Search a service…" autocomplete="off" value="' + esc(A.q || '') + '" aria-label="Search a service">' +
                 '<div class="dk-add-list">' + (list.length ? list.map(function (s) {
-                    return '<div class="dk-add-item"><b>' + esc(s.name) + '</b><small>' + esc(s.cat) + (s.med ? ' · Doctor / Nurse' : '') + '</small><div class="dk-add-durs">' +
+                    return '<div class="dk-add-item"><b>' + esc(s.name) + '</b><small>' + esc(s.cat) + (s.med ? ' · Doctor' : '') + '</small><div class="dk-add-durs">' +
                         s.durs.map(function (d, di) { if (up && d.n > 1) return ''; return '<button type="button" class="dk-add-dur" data-addpick="' + s.id + ',' + di + '">' + (up ? '' : '+ ') + durLabel(d) + ' · ' + pesoS(d.p) + '</button>'; }).join('') + '</div></div>';
                 }).join('') : '<span class="dk-hint">No service matches.</span>') + '</div>' +
                 '<div class="dk-bar"><button type="button" class="dk-btn" id="dkAddCancel">Cancel</button></div></div>';
@@ -586,7 +599,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
         h += '<div class="dk-svch"><span><b>' + esc(s.name) + '</b> <small>' + durLabel(d) + '</small></span><span class="dk-amt">' + peso(d.p) + '</span></div>' +
             (d.n > 1 ? '<p class="dk-hint">Adds ' + d.n + ' sessions; each one is marked done here as it happens.</p>' : '') +
             '<div class="dk-g2">' +
-            (s.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor / Nurse</div></div>'
+            (s.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor</div></div>'
                    : '<div><label class="dk-lbl" for="dkAddTh">Therapist</label>' + therSelect(s.qual, A.th ? +A.th : null, 'id="dkAddTh"', false).replace('<option value="">Choose therapist…</option>', '<option value="">Assign later</option>') + '</div>') +
             (a.people > 1 ? '<div><label class="dk-lbl" for="dkAddPerson">For</label><select id="dkAddPerson">' +
                 Array.apply(null, Array(a.people)).map(function (_, i) { var v = 'Person ' + (i + 1); return '<option' + (A.person === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></div>' : '') +
@@ -705,11 +718,27 @@ $DESK_MODAL = !empty($DESK_MODAL);
         var steps = ['Booked', a.service.med ? 'Ready' : 'Therapist set', 'Checked in', 'Done'].map(function (l, i) { return '<span class="dk-step ' + (i < stepIdx ? 'done' : i === stepIdx ? 'now' : '') + '">' + l + '</span>'; }).join('');
 
         // Main service: therapist per person + room + package sessions
-        // A Doctor / Nurse service has no therapist to pick.
-        var slotsHtml = a.service.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor / Nurse</div></div>' : '';
+        // A Doctor service has no therapist to pick.
+        var slotsHtml = a.service.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor</div></div>' : '';
         for (var n = 1; n <= a.people && !a.service.med; n++) {
             slotsHtml += '<div><label class="dk-lbl">Therapist' + (a.people > 1 ? ' · person ' + n : '') + '</label>' +
                 (locked ? '<div class="dk-hint">' + esc(TH[slotOf(a, n)] ? TH[slotOf(a, n)].name : '—') + '</div>' : therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '"', a.status === 'pending')) + '</div>';
+        }
+        // Multi-component package (2+ real services under one price/session,
+        // e.g. "Body Package 1" = Swedish + Ventosa) -- NOT the same as a
+        // multi-session package (isPkg below). One therapist is assumed for
+        // every component by default; this lets a different one be picked
+        // per component when that's actually what happened.
+        var compsHtml = '';
+        if (!a.service.med && a.service.components && a.service.components.length > 1 && !locked) {
+            compsHtml = '<div class="dk-inline"><label class="dk-lbl">Per-service therapist <small>(only if a different therapist did one part)</small></label>' +
+                a.service.components.map(function (c) {
+                    var rows = '';
+                    for (var n = 1; n <= a.people; n++) {
+                        rows += '<div class="dk-g2"><div><small>' + esc(c.name) + (a.people > 1 ? ' · person ' + n : '') + '</small>' + compSelect(a, c, n) + '</div></div>';
+                    }
+                    return rows;
+                }).join('') + '</div>';
         }
         var sessHtml = '';
         if (isPkg(a)) {
@@ -724,15 +753,19 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 }
                 return '<div class="dk-srow"><span class="dk-dot ' + sessDot(x.status) + '">' + x.n + '</span><span>Session ' + x.n + '<small>' + esc(label) + '</small></span>' + act + '</div>' +
                     (S.schedFor === x.id ? '<div class="dk-inline"><div class="dk-g2"><div><label class="dk-lbl" for="dkSd">Date &amp; time</label><input id="dkSd" type="datetime-local"></div>' +
-                    (a.service.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor / Nurse</div></div></div>'
+                    (a.service.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor</div></div></div>'
                         : '<div><label class="dk-lbl" for="dkSt">Therapist</label>' + therSelect(a.service.qual, x.therapist_id || slotOf(a, 1), 'id="dkSt"', false) + '</div></div>') +
                     '<div class="dk-bar"><button type="button" class="dk-btn primary" data-ssave="' + x.id + '">Save session</button><button type="button" class="dk-btn" data-sx="1">Cancel</button></div></div>' : '');
             }).join('') + '</div>' + (a.status === 'assigned' ? '<p class="dk-hint">Session 1 is checked in with the booking. Later sessions are scheduled, checked in and completed here.</p>' : '');
         }
         var mainHtml = '<div class="dk-svc"><div class="dk-svch"><span><b>' + esc(a.service.name) + '</b> <small>' + a.service.mins + ' min' + (isPkg(a) ? ' · ' + a.sessions.length + '-session package' : '') + '</small>' +
                 (a.upgraded_from ? '<br><small class="dk-hint">Upgraded from ' + esc(a.upgraded_from) + '</small>' : '') + '</span><span class="dk-amt">' + peso(a.service.price) + '</span></div>' +
+            (a.service.med && !locked ? '<div class="dk-g2"><div><label class="dk-lbl" for="dkDocPrice">Doctor\'s price (total for this visit)</label><input id="dkDocPrice" type="number" min="0" step="0.01" placeholder="₱0.00" value="' + (a.service.price > 0 ? a.service.price : '') + '"></div>' +
+                '<div style="align-self:flex-end;"><button type="button" class="dk-btn primary" id="dkDocPriceSave">Save price</button></div></div>' +
+                (a.service.price <= 0 ? '<p class="dk-hint">Walang fixed price ang serbisyong ito -- ilagay ang totoong presyo mula sa doktor.</p>' : '') : '') +
             (canAdd(a) && !isPkg(a) && !S.add ? '<button type="button" class="dk-btn" id="dkUpOpen" style="align-self:flex-start;">Upgrade service</button>' : '') +
             '<div class="dk-g2">' + slotsHtml + '<div><label class="dk-lbl" for="dkRoom">Room</label>' + (locked ? '<div class="dk-hint">' + esc(RES[a.resource_id] ? RES[a.resource_id].name : '—') + '</div>' : roomSelect(a)) + '</div></div>' +
+            compsHtml +
             ('<div class="dk-g2"><div><label class="dk-lbl" for="dkSlip">' + (a.slip_aes ? 'Aesthetic slip #' : 'Slip #') + '</label>' + (locked ? '<div class="dk-hint">' + esc(a.slip || '—') + '</div>' : '<input id="dkSlip" type="text" maxlength="50" placeholder="' + (a.slip_aes ? 'Aesthetic slip number' : 'Service slip number') + '" value="' + esc(a.slip || '') + '">') + '</div>' +
              '<div><label class="dk-lbl">Slip type</label><span class="dk-slipk ' + (a.slip_aes ? 'aes' : 'spa') + '">' + (a.slip_aes ? 'Aesthetic slip' : 'Spa slip') + '</span></div></div>') +
             sessHtml + '</div>';
@@ -749,7 +782,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 (locked ? '<div class="dk-hint">' + esc(x.slip || '—') + '</div>' : '<input id="dkXSlip' + xi + '" type="text" maxlength="50" placeholder="Aesthetic slip number" value="' + esc(x.slip || '') + '" data-xslip="' + x.id + '">') + '</div>' +
                 '<div><label class="dk-lbl">Slip type</label><span class="dk-slipk aes">Aesthetic slip</span></div></div>') : '';
             return '<div class="dk-svc"><div class="dk-svch"><span><b>' + esc(x.name) + '</b> <small>add-on' + (x.rows.length > 1 ? ' · ' + x.rows.length + ' sessions' : '') + (x.person ? ' · ' + esc(x.person) : '') + '</small></span><span class="dk-amt">' + peso(x.price) + '</span></div>' +
-                (x.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor / Nurse</div></div>' : locked ? '<div class="dk-hint">' + esc(TH[th] ? TH[th].name : '—') + '</div>' : '<div><label class="dk-lbl">Therapist</label>' + therSelect(x.qual, th, 'data-xth="' + xi + '"', a.status === 'pending') + '</div>') +
+                (x.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor</div></div>' : locked ? '<div class="dk-hint">' + esc(TH[th] ? TH[th].name : '—') + '</div>' : '<div><label class="dk-lbl">Therapist</label>' + therSelect(x.qual, th, 'data-xth="' + xi + '"', a.status === 'pending') + '</div>') +
                 slipHtml +
                 rows +
                 (!locked && !x.rows.some(function (r) { return r.paid || r.status === 'completed'; }) ? '<button type="button" class="dk-btn danger" data-xrm="' + xi + '" style="align-self:flex-start;">Remove add-on</button>' : '') +
@@ -761,7 +794,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
         var others = visitOf(a).filter(function (x) { return x.id !== a.id; });
         var sibHtml = others.length ? '<div class="dk-svc"><div class="dk-svch"><span><b>Also booked for ' + esc(a.name) + '</b></span></div><div class="dk-sess">' + others.map(function (x) {
             var st = x.status === 'completed' ? 'Done' : x.status === 'approved' ? 'In session' : (guestIn(a) ? 'Next' : 'Waiting its turn');
-            var who = therNames(x) || (x.service.med ? 'Doctor / Nurse' : 'No therapist yet');
+            var who = therNames(x) || (x.service.med ? 'Doctor' : 'No therapist yet');
             return '<div class="dk-srow" data-sib="' + x.id + '" tabindex="0" style="cursor:pointer;"><span class="dk-dot' + (x.status === 'completed' ? ' done' : x.status === 'approved' ? ' in' : '') + '">' + (x.status === 'completed' ? '✓' : x.status === 'approved' ? '●' : '') + '</span>' +
                 '<span>' + esc(x.service.name) + ' · ' + x.service.mins + 'm — ' + peso(x.service.price) + '<small>' + tm(x.when) + ' · ' + esc(who) + (x.resource_id && RES[x.resource_id] ? ' · ' + esc(RES[x.resource_id].name) : '') + ' · ' + st + '</small></span>' +
                 '<span class="dk-hint">' + (x.bill.paid && x.bill.due <= 0 ? 'Paid' : 'Open') + ' ›</span></div>';
@@ -933,11 +966,18 @@ $DESK_MODAL = !empty($DESK_MODAL);
         wireAdd(a);
         wireProducts(a);
         W.querySelectorAll('[data-slot]').forEach(function (s) { s.onchange = function () { if (s.value) post('assign_person_slot', a.id, { person_slot: s.dataset.slot, therapist_id: s.value, override: isOvr(s) }, true); }; });
+        W.querySelectorAll('[data-pkgcomp]').forEach(function (s) { s.onchange = function () { post('assign_package_component_therapist', a.id, { component_service_id: s.dataset.pkgcomp, person_slot: s.dataset.pkgslot, therapist_id: s.value, override: isOvr(s) }, true); }; });
         W.querySelectorAll('[data-xth]').forEach(function (s) { s.onchange = function () {
             if (!s.value) return;
             var rows = a.addons[+s.dataset.xth].rows, chain = Promise.resolve();
             rows.forEach(function (r) { chain = chain.then(function () { return post('assign_extra_therapist', a.id, { aes_id: r.id, therapist_id: s.value }, true); }); });
         }; });
+        var docPriceBtn = $('dkDocPriceSave');
+        if (docPriceBtn) docPriceBtn.onclick = function () {
+            var val = ($('dkDocPrice') || {}).value;
+            if (val === '' || isNaN(val) || parseFloat(val) < 0) return err('Enter a valid amount.');
+            post('set_doctor_price', a.id, { doctor_price: val }, true, false, 'Price saved');
+        };
         var room = $('dkRoom'); if (room) room.onchange = function () { if (room.value) post('set_resource', a.id, { resource_id: room.value }); };
         var slip = $('dkSlip'); if (slip) slip.onchange = function () { post('set_slip', a.id, { slip_number: slip.value.trim() }); };
         W.querySelectorAll('[data-xslip]').forEach(function (inp) { inp.onchange = function () { post('set_extra_slip', a.id, { extra_id: inp.dataset.xslip, slip_number: inp.value.trim() }); }; });

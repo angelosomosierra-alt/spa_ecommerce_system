@@ -63,13 +63,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_cashier'])) {
     $role_type     = trim($_POST['role_type']       ?? 'cashier');
 
     // Map button value → admin_role column value
-    $valid_roles   = ['cashier' => 'cashier', 'marketing' => 'marketing', 'it' => 'it', 'hr' => 'hr'];
-    // users.admin_role was created without 'hr', so an HR account was saved with
-    // no role at all. Add it before saving.
+    $valid_roles   = ['cashier' => 'cashier', 'marketing' => 'marketing', 'it' => 'it', 'hr' => 'hr', 'accounting' => 'accounting'];
+    // users.admin_role was created without 'hr' (and later 'accounting'), so
+    // an account of either type would be saved with no role at all. Add
+    // whichever is missing before saving.
     $_ar = $conn->query("SHOW COLUMNS FROM users LIKE 'admin_role'")->fetch_assoc();
-    if ($_ar && strpos($_ar['Type'], "'hr'") === false) $conn->query("ALTER TABLE users MODIFY admin_role ENUM('owner','cashier','marketing','it','hr') NULL DEFAULT NULL");
+    if ($_ar && (strpos($_ar['Type'], "'hr'") === false || strpos($_ar['Type'], "'accounting'") === false)) {
+        $conn->query("ALTER TABLE users MODIFY admin_role ENUM('owner','cashier','marketing','it','hr','accounting') NULL DEFAULT NULL");
+    }
     $admin_role_val = $valid_roles[$role_type] ?? 'cashier';
-    $role_labels   = ['cashier' => 'Receptionist', 'marketing' => 'Marketing', 'it' => 'IT Support', 'hr' => 'HR'];
+    $role_labels   = ['cashier' => 'Receptionist', 'marketing' => 'Marketing', 'it' => 'IT Support', 'hr' => 'HR', 'accounting' => 'Accounting'];
     $role_label    = $role_labels[$admin_role_val] ?? 'Staff';
 
     $creator_role = current_admin_role();
@@ -245,7 +248,7 @@ if (isset($_GET['delete_cashier'])) {
     } else {
         $stmt = $conn->prepare("DELETE FROM users WHERE id=? AND admin_role=?");
         $stmt->bind_param("is", $del_id, $target_role); $stmt->execute(); $stmt->close();
-        $role_labels_del = ['cashier' => 'Receptionist', 'marketing' => 'Marketing', 'it' => 'IT Support', 'hr' => 'HR'];
+        $role_labels_del = ['cashier' => 'Receptionist', 'marketing' => 'Marketing', 'it' => 'IT Support', 'hr' => 'HR', 'accounting' => 'Accounting'];
         $msg = '' . ($role_labels_del[$target_role] ?? ucfirst($target_role)) . ' account removed.';
     }
 }
@@ -534,13 +537,14 @@ if ($can_manage_accounts) {
         FROM users WHERE role='admin'
         ORDER BY admin_role ASC, created_at ASC
     ")->fetch_all(MYSQLI_ASSOC);
-    $owners     = array_filter($staff_list, fn($s) => $s['admin_role'] === 'owner');
-    $cashiers   = array_filter($staff_list, fn($s) => $s['admin_role'] === 'cashier');
-    $marketings = array_filter($staff_list, fn($s) => $s['admin_role'] === 'marketing');
-    $it_staff   = array_filter($staff_list, fn($s) => $s['admin_role'] === 'it');
-    $hr_staff   = array_filter($staff_list, fn($s) => $s['admin_role'] === 'hr');
+    $owners      = array_filter($staff_list, fn($s) => $s['admin_role'] === 'owner');
+    $cashiers    = array_filter($staff_list, fn($s) => $s['admin_role'] === 'cashier');
+    $marketings  = array_filter($staff_list, fn($s) => $s['admin_role'] === 'marketing');
+    $it_staff    = array_filter($staff_list, fn($s) => $s['admin_role'] === 'it');
+    $hr_staff    = array_filter($staff_list, fn($s) => $s['admin_role'] === 'hr');
+    $accounting_staff = array_filter($staff_list, fn($s) => $s['admin_role'] === 'accounting');
 } else {
-    $staff_list = []; $owners = []; $cashiers = []; $marketings = []; $it_staff = []; $hr_staff = [];
+    $staff_list = []; $owners = []; $cashiers = []; $marketings = []; $it_staff = []; $hr_staff = []; $accounting_staff = [];
 }
 
 // Receptionist PIN profiles
@@ -700,7 +704,7 @@ if (!empty($all_therapists)) {
     }
 }
 
-// Commission matrix data -- Doctor / Nurse services are left out: their
+// Commission matrix data -- Doctor services are left out: their
 // commission is handled by accounting, never by a rate here.
 service_is_medical($conn, 1); // makes sure services.is_medical exists
 $commission_services = $conn->query("
@@ -939,6 +943,13 @@ require_once 'admin_header.php';
                         'note_bg'     => 'rgba(168,85,247,0.07)', 'note_border' => '#a855f7',
                         'note_color'  => '#581c87',
                         'note_text'   => '<strong>HR:</strong> Same full access as IT Support. Intended for human resources and staff management.',
+                    ],
+                    'accounting' => [
+                        'icon' => 'Accounting', 'sub' => 'Full access',
+                        'sub_color'   => 'var(--gray)',
+                        'note_bg'     => 'rgba(217,119,6,0.08)', 'note_border' => '#d97706',
+                        'note_color'  => '#78350f',
+                        'note_text'   => '<strong>Accounting:</strong> Same full access as IT Support, plus Payment Log. Intended for bookkeeping and can receive a drawer turnover.',
                     ],
                 ];
                 $_col_str = implode(' ', array_fill(0, count($_allowed_create), '1fr'));
@@ -1248,6 +1259,56 @@ require_once 'admin_header.php';
                             <div style="display:flex;align-items:center;gap:0.6rem;">
                                 <div style="width:34px;height:34px;border-radius:50%;
                                             background:linear-gradient(135deg,#a855f7,#581c87);
+                                            color:#fff;display:flex;align-items:center;justify-content:center;
+                                            font-weight:700;font-size:0.85rem;flex-shrink:0;">
+                                    <?php echo strtoupper(substr($s['full_name'],0,1)); ?>
+                                </div>
+                                <div>
+                                    <div style="font-weight:600;color:var(--brown);"><?php echo htmlspecialchars($s['full_name']); ?></div>
+                                    <div style="font-size:0.72rem;color:var(--gray);"><?php echo htmlspecialchars($s['phone'] ?? ''); ?></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td style="font-family:monospace;font-size:0.85rem;"><?php echo htmlspecialchars($s['username']); ?></td>
+                        <td style="font-size:0.82rem;color:var(--gray);"><?php echo htmlspecialchars($s['email']); ?></td>
+                        <td style="font-size:0.78rem;color:var(--gray);"><?php echo date('M d, Y', strtotime($s['created_at'])); ?></td>
+                        <td>
+                            <?php if ($s['id'] !== (int)$_SESSION['user_id']): ?>
+                            <a href="staff.php?delete_cashier=<?php echo $s['id']; ?>&tab=cashiers"
+                               class="btn btn-danger btn-sm" style="font-size:0.72rem;"
+                               onclick="var _h=this.href;event.preventDefault();uiConfirm('Remove <?php echo htmlspecialchars(addslashes($s['full_name'])); ?>?').then(ok=>{if(ok)window.location.href=_h;})">✕</a>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- Accounting accounts -->
+        <div class="panel">
+            <div class="panel-header">
+                <span class="panel-title">Accounting Accounts (<?php echo count($accounting_staff); ?>)</span>
+            </div>
+            <?php if (empty($accounting_staff)): ?>
+            <div class="panel-body" style="text-align:center;padding:1.5rem;color:var(--gray);">
+                <div style="font-size:1.75rem;margin-bottom:0.3rem;"></div>No Accounting accounts yet.
+            </div>
+            <?php else: ?>
+            <div class="table-wrap" style="border:none;border-radius:0;">
+                <table>
+                    <thead>
+                        <tr><th>Name</th><th>Username</th><th>Email</th><th>Since</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($accounting_staff as $s): ?>
+                    <tr>
+                        <td>
+                            <div style="display:flex;align-items:center;gap:0.6rem;">
+                                <div style="width:34px;height:34px;border-radius:50%;
+                                            background:linear-gradient(135deg,#d97706,#78350f);
                                             color:#fff;display:flex;align-items:center;justify-content:center;
                                             font-weight:700;font-size:0.85rem;flex-shrink:0;">
                                     <?php echo strtoupper(substr($s['full_name'],0,1)); ?>

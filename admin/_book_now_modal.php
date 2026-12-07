@@ -36,13 +36,6 @@
                 <div class="bn-guests" id="bnGuests"></div>
                 <div class="bn-body">
                     <div class="bn-col">
-                        <div class="bn-tabs2"><button type="button" data-mode="new" class="on">New services</button><button type="button" data-mode="pkg">Continue a package</button></div>
-                        <p class="bn-ct">Add <span id="bnAddWhat">services</span> to <span id="bnAddTo">Guest 1</span></p>
-                        <input type="text" id="bnQ" class="bn-input" placeholder="Search services&hellip;" autocomplete="off" aria-label="Search services">
-                        <div class="bn-svcs" id="bnSvcs"></div>
-                        <p class="bn-hint">Tap a duration to add it to the selected guest. <b>+ All guests</b> adds it to everyone in one tap.</p>
-                    </div>
-                    <div class="bn-col">
                         <p class="bn-ct">Plan &middot; therapist, room and time are assigned automatically</p>
                         <div class="bn-opts">
                             <label><input type="checkbox" id="bnOptSame" checked> Keep the same therapist for a guest's next service</label>
@@ -50,6 +43,13 @@
                         </div>
                         <div id="bnSaved"></div>
                         <div id="bnPlan" class="bn-plan"></div>
+                    </div>
+                    <div class="bn-col">
+                        <div class="bn-tabs2"><button type="button" data-mode="new" class="on">New services</button><button type="button" data-mode="pkg">Continue a package</button></div>
+                        <p class="bn-ct">Add <span id="bnAddWhat">services</span> to <span id="bnAddTo">Guest 1</span></p>
+                        <input type="text" id="bnQ" class="bn-input" placeholder="Search services&hellip;" autocomplete="off" aria-label="Search services">
+                        <div class="bn-svcs" id="bnSvcs"></div>
+                        <p class="bn-hint">Tap a duration to add it to the selected guest. <b>+ All guests</b> adds it to everyone in one tap.</p>
                     </div>
                     <div class="bn-col">
                         <p class="bn-ct">Estimated total</p>
@@ -109,7 +109,7 @@
 .bn-addg { border:1px dashed var(--gold); background:none; border-radius:10px; padding:0.45rem 0.8rem; font-weight:700; cursor:pointer; color:var(--brown-md); font-size:0.82rem; }
 .bn-kbd { font-size:0.64rem; border:1px solid var(--border2); border-bottom-width:2px; border-radius:4px; padding:0 4px; color:var(--gray); font-weight:700; }
 
-.bn-body { display:grid; grid-template-columns:300px 1fr 290px; }
+.bn-body { display:grid; grid-template-columns:2fr 3fr 290px; }
 .bn-col { padding:0.9rem 1rem; display:flex; flex-direction:column; gap:0.65rem; min-width:0; border-right:1px solid var(--border); }
 .bn-col:last-child { border-right:0; }
 @media (max-width:1100px) { .bn-body { grid-template-columns:1fr 1fr; } .bn-col:last-child { grid-column:1 / -1; border-top:1px solid var(--border); } .bn-col:nth-child(2) { border-right:0; } }
@@ -268,7 +268,7 @@
     function canDo(t, it) { return t.on && it.svc.qual.indexOf(t.id) >= 0; }
     function thFree(id, t, d, busy) { return !busy.some(function (b) { return b.t.indexOf(id) >= 0 && ov(t, d, b.s, b.d); }); }
     function roomFree(id, t, d, busy) { return !busy.some(function (b) { return b.r === id && ov(t, d, b.s, b.d); }); }
-    // MED: a Doctor / Nurse service has no therapist -- it only needs a room.
+    // MED: a Doctor service has no therapist -- it only needs a room.
     var MED = -1, LATER = -2; // LATER: booked now, therapist chosen in Appointments
     function pickTh(it, t, d, busy, rot, prefer) {
         if (it.svc.med) return MED;
@@ -520,7 +520,7 @@
                     '<span><button class="bn-ib" type="button" title="Move up" data-mv="' + gi + ',' + idx + ',-1">↑</button><button class="bn-ib" type="button" title="Move down" data-mv="' + gi + ',' + idx + ',1">↓</button><button class="bn-ib" type="button" title="Remove" data-del="' + gi + ',' + idx + '">✕</button></span>' +
                     '<span class="bn-assign">' +
                         (it.svc.med
-                            ? '<span class="bn-pick"><button class="bn-pk" type="button" disabled title="Done by a doctor or nurse — no therapist needed"><span class="l">Done by</span>Doctor / Nurse</button></span>'
+                            ? '<span class="bn-pick"><button class="bn-pk" type="button" disabled title="Done by a doctor — no therapist needed"><span class="l">Done by</span>Doctor</button></span>'
                             : '<span class="bn-pick"><button class="bn-pk' + (it.lockT ? ' locked' : '') + '" type="button" data-open="t' + it.key + '"><span class="l">Therapist</span>' + (th ? esc(th.name) + (it.svc.qual.indexOf(L.t) < 0 ? ' <span class="none">(not trained)</span>' : '') : (L.t === LATER ? '<span class="none">Assign later</span>' : '<span class="none">none free</span>')) + (it.lockT ? ' <?php echo spa_icon("lock"); ?>' : '') + '</button>' + (S.open === 't' + it.key ? thMenu(it, L) : '') + '</span>') +
                         '<span class="bn-pick"><button class="bn-pk' + (it.lockR ? ' locked' : '') + '" type="button" data-open="r' + it.key + '"><span class="l">Room</span>' + (rm ? esc(rm.name) : '<span class="none">none free</span>') + (it.lockR ? ' <?php echo spa_icon("lock"); ?>' : '') + '</button>' + (S.open === 'r' + it.key ? roomMenu(it, L) : '') + '</span>' +
                         (!it.lockT && !it.lockR && (th || it.svc.med) && rm ? '<span class="bn-auto">AUTO</span>' : '') +

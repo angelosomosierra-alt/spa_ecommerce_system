@@ -13,6 +13,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['book_service'])) {
     }
     $service_id  = intval($_POST['service_id'] ?? 0);
     $duration_id = intval($_POST['duration_id'] ?? 0);
+    // Doctor/nurse-administered services (no fixed price) never self-book —
+    // guarded server-side too, not just by hiding the button.
+    if ($service_id > 0 && service_is_medical($conn, $service_id)) {
+        header('Location: ' . BASE_URL . 'index.php#contact');
+        exit();
+    }
     if ($service_id > 0) {
         // The length or package picked on the sheet; checkout can still change it.
         if ($duration_id > 0) {
@@ -28,6 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['book_service'])) {
 }
 
 $svc_base = (is_logged_in() && !is_admin()) ? BASE_URL . 'user/' : BASE_URL;
+
+service_is_medical($conn, 0); // makes sure services.is_medical exists before the bulk SELECT below
 
 $services = [];
 $res_svc = $conn->query("SELECT s.*, c.name AS category_name FROM services s LEFT JOIN categories c ON s.category_id = c.id WHERE s.deleted_at IS NULL ORDER BY c.name, s.name");
@@ -94,6 +102,7 @@ foreach ($services as $s) {
         'img' => !empty($s['image']) ? BASE_URL . 'uploads/services/' . rawurlencode($s['image']) : '',
         'opts' => $opts, 'promo' => $promo, 'home' => !empty($s['is_home_service']), 'homePrice' => $home_price,
         'pop' => $booked[$id] ?? 0, 'top' => in_array($id, $top_ids, true),
+        'med' => !empty($s['is_medical']),
     ];
     if (!isset($cats[$cid])) $cats[$cid] = ['id' => $cid, 'name' => $s['category_name'] ?: 'Other', 'img' => '', 'n' => 0];
     $cats[$cid]['n']++;
@@ -173,6 +182,8 @@ require_once defined('HOME_ACCOUNT_AREA') ? __DIR__ . '/user/header.php' : __DIR
     var SVC   = <?php echo json_encode($items, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
     var REQ_CAT  = <?php echo (int)$requested_category; ?>;
     var REQ_ITEM = <?php echo json_encode($requested_item, JSON_HEX_TAG); ?>;
+    var IS_LOGGED_IN   = <?php echo is_logged_in() ? 'true' : 'false'; ?>;
+    var CONTACT_PHONE  = <?php echo json_encode('+639853359998'); ?>;
     var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     var byId = {}; SVC.forEach(function (s) { byId[s.id] = s; });
     var catName = {}; CATS.forEach(function (c) { catName[c.id] = c.name; });
@@ -200,13 +211,18 @@ require_once defined('HOME_ACCOUNT_AREA') ? __DIR__ . '/user/header.php' : __DIR
         // Multi-session packages are flagged on the photo, so they show at a glance.
         var sess = s.pkgs.length ? '1–' + s.pkgs[s.pkgs.length - 1].n + ' sessions' : '';
         var lens = s.opts.map(function (o) { return mins(o.m); }).filter(Boolean).join(' / ');
+        // Doctor/nurse-administered services (BOTOX, Fillers, HIFU, etc.) have no
+        // fixed price -- a consultation decides the real amount, so there's
+        // nothing to show here and no self-book flow to send them into.
+        var priceRow = s.med
+            ? '<span class="sv-pr">Consultation</span>'
+            : '<span class="sv-pr">' + (s.opts.length > 1 ? '<small>from </small>' : '') + peso(lo) + (was > lo ? '<s>' + peso(was) + '</s>' : '') + '</span>' + (lens ? '<br><span class="sv-len">' + esc(lens) + '</span>' : '');
         return '<button type="button" class="sv-card" id="svc-' + s.id + '" data-id="' + s.id + '"><span class="sv-ph">' +
             (s.img ? '<img src="' + esc(s.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '<span class="sv-nopic" aria-hidden="true"><?php echo spa_icon('leaf'); ?></span>') +
             (s.top ? '<span class="sv-ribbon">Most booked</span>' : '') + (sess ? '<span class="sv-sess">' + sess + '</span>' : '') + '</span>' +
             '<span class="sv-bd"><span class="sv-name">' + esc(s.name) + '</span>' + (s.desc ? '<span class="sv-ds">' + esc(s.desc) + '</span>' : '') +
             (tags ? '<span class="sv-tags">' + tags + '</span>' : '') +
-            '<span class="sv-row"><span><span class="sv-pr">' + (s.opts.length > 1 ? '<small>from </small>' : '') + peso(lo) + (was > lo ? '<s>' + peso(was) + '</s>' : '') + '</span>' +
-            (lens ? '<br><span class="sv-len">' + esc(lens) + '</span>' : '') + '</span><span class="sv-go">Book</span></span></span></button>';
+            '<span class="sv-row"><span>' + priceRow + '</span><span class="sv-go">' + (s.med ? 'Contact us' : 'Book') + '</span></span></span></button>';
     }
     function render() {
         var list = SVC.filter(matches);
@@ -314,6 +330,32 @@ require_once defined('HOME_ACCOUNT_AREA') ? __DIR__ . '/user/header.php' : __DIR
         var dur = $('svSheet').querySelector('input[name="duration_id"]'); if (dur) dur.value = btn.dataset.dur;
     }
     function openSvc(s) {
+        if (s.med) {
+            // Doctor-administered service: no fixed price, no self-book -- a
+            // consultation decides the real amount and schedule. Offer both a
+            // call (always works) and the built-in chat (logged-in customers
+            // only, since a chat thread is keyed on customer_id).
+            var phoneDigits = CONTACT_PHONE.replace(/[^\d+]/g, '');
+            var msgAction = IS_LOGGED_IN
+                ? '<button type="button" class="sv-book" id="svMsgUs">Message us</button>'
+                : '<a href="<?php echo BASE_URL; ?>user/auth.php" class="sv-book">Log in to message us</a>';
+            openSheet('<div class="sv-hero">' + (s.img ? '<img src="' + esc(s.img) + '" alt="' + esc(s.name) + '" onerror="this.remove()">' : '') +
+                '<button type="button" class="sv-x" aria-label="Close">✕</button></div>' +
+                '<div class="sv-in"><span class="sv-cat">' + esc(catName[s.cat] || '') + '</span><h2 id="svShTitle">' + esc(s.name) + '</h2>' +
+                (s.desc ? '<p>' + esc(s.desc) + '</p>' : '') +
+                '<span class="sv-note">Nag-iiba ang presyo nito depende sa assessment ng doktor. Tawagan kami o mag-message para sa konsultasyon at schedule.</span></div>' +
+                '<div class="sv-foot" style="flex-direction:column;align-items:stretch;gap:0.6rem;">' +
+                '<div class="sv-tot" style="margin-bottom:0.2rem;"><small>Presyo</small><b>Konsultasyon</b></div>' +
+                msgAction +
+                '<a href="tel:' + esc(phoneDigits) + '" class="sv-book" style="background:transparent;border:1.5px solid currentColor;">Call us · ' + esc(CONTACT_PHONE) + '</a>' +
+                '</div>');
+            var msgBtn = document.getElementById('svMsgUs');
+            if (msgBtn) msgBtn.addEventListener('click', function () {
+                closeSheet();
+                if (window.openChatDrawer) window.openChatDrawer();
+            });
+            return;
+        }
         var opts = s.opts.map(function (o) { return optBtn(o, mins(o.m) || 'Price', ''); }).join('');
         var pk = s.pkgs.map(function (o) {
             return optBtn(o, o.n + ' sessions', (o.m ? mins(o.m) + ' each · ' : '') + peso(Math.round(o.p / o.n * 100) / 100) + ' per session');

@@ -685,8 +685,8 @@ require_once 'admin_header.php';
             <div class="se-card-b se-sws">
                 <label class="se-sw<?php echo !empty($edit_service['is_medical']) ? ' on' : ''; ?>" data-sw>
                     <input type="checkbox" class="se-hide" name="is_medical" value="1" <?php echo !empty($edit_service['is_medical']) ? 'checked' : ''; ?>>
-                    <span class="se-sw-top">Doctor / Nurse <span class="se-tog"></span></span>
-                    <p>No therapist needed. No commission; the sales report leaves it blank for accounting.</p>
+                    <span class="se-sw-top">Doctor <span class="se-tog"></span></span>
+                    <p>No therapist needed, no commission. No fixed price — customers see "Contact us for consultation" instead of Book Now, and the admin enters the doctor's actual price when the visit is completed.</p>
                 </label>
                 <label class="se-sw<?php echo !empty($edit_service['is_home_service']) ? ' on' : ''; ?>" data-sw>
                     <input type="checkbox" class="se-hide" name="is_home_service" value="1" id="homeServiceToggle" <?php echo !empty($edit_service['is_home_service']) ? 'checked' : ''; ?>>
@@ -1114,13 +1114,13 @@ var svcDurationVariants = <?php echo json_encode(array_values($svc_durations_lis
         var med = form.querySelector('[name=is_medical]').checked, home = $('homeServiceToggle').checked;
         var pk = document.querySelectorAll('#sePkList input:checked').length, sup = document.querySelectorAll('#recipeRows .recipe-row').length;
         var b = [];
-        if (med) b.push('<span class="se-badge med">Doctor / Nurse</span>');
+        if (med) b.push('<span class="se-badge med">Doctor</span>');
         if (rows.some(function (r) { return r.n > 1; })) b.push('<span class="se-badge pkg">Multi-session</span>');
         if (pk) b.push('<span class="se-badge pkg">Bundle of ' + pk + '</span>');
         if (home) b.push('<span class="se-badge home">Home service</span>');
         $('seBadges').innerHTML = b.join('');
         var facts = [
-            ['Done by', med ? 'Doctor / Nurse (no therapist)' : 'Therapist from rotation'],
+            ['Done by', med ? 'Doctor (no therapist, consultation only)' : 'Therapist from rotation'],
             ['Commission', med ? 'None · accounting' : (pk ? 'Per service inside' : 'Therapist rate')],
             ['Price options', String(rows.length)],
             ['Home visit', home ? peso($('homeServicePrice').value) : 'Off'],
@@ -1190,7 +1190,7 @@ unset($_g);
 
 $_al_count = function ($f) use ($_al_rows) { return count(array_filter($_al_rows, function ($r) use ($f) { return in_array($f, $r['flags'], true); })); };
 $_al_filters = [
-    'all' => 'All', 'home' => 'Home service', 'med' => 'Doctor / Nurse', 'pkg' => 'Multi-session',
+    'all' => 'All', 'home' => 'Home service', 'med' => 'Doctor', 'pkg' => 'Multi-session',
     'promo' => 'On promo', 'norecipe' => 'No recipe', 'nocat' => 'Uncategorized', 'arch' => 'Archived',
 ];
 $_al_tiles = ['all' => 'Active services', 'home' => 'Home service', 'promo' => 'On promo', 'norecipe' => 'No recipe yet', 'arch' => 'Archived'];
@@ -1251,7 +1251,7 @@ $_al_peso = function ($n) { return '₱' . number_format($n, floor($n) == $n ? 0
                     <div class="al-sub"><?php echo htmlspecialchars($service['category_name'] ?: 'No category'); ?></div>
                     <div class="al-tags">
                         <?php if (!empty($service['is_home_service'])): ?><span class="al-tag home">Home</span><?php else: ?><span class="al-tag onsite">Onsite</span><?php endif; ?>
-                        <?php if (!empty($service['is_medical'])): ?><span class="al-tag med">Doctor / Nurse</span><?php endif; ?>
+                        <?php if (!empty($service['is_medical'])): ?><span class="al-tag med">Doctor</span><?php endif; ?>
                         <?php if ($r['multi']): ?><span class="al-tag pkg">Multi-session</span><?php endif; ?>
                         <?php if ($r['promo']): ?><span class="al-tag promo">Promo</span><?php endif; ?>
                         <?php if (empty($service['category_id'])): ?><span class="al-tag nocat">Uncategorized</span><?php endif; ?>

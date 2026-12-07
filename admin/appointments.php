@@ -385,7 +385,7 @@ function send_approval_email($conn, $appt_id) {
 //    the flash is consumed below.
 // Service catalogue for the desk's "Add service" picker: the same list Book
 // Now uses (duration options incl. multi-session, qualified therapists,
-// Doctor / Nurse flag). Adding still goes through add_extra_service.
+// Doctor flag). Adding still goes through add_extra_service.
 if (($_GET['ajax'] ?? '') === 'desk_catalog') {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['services' => book_now_data($conn)['services']]);
@@ -691,7 +691,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_e
         $es_new_id = 0;
         $es_duration_id_param = $es_duration_id > 0 ? $es_duration_id : null;
         $es_split_charged = round($es_charged / $es_session_count, 2);
-        if (service_is_medical($conn, $es_service_id)) $es_commission = 0.0; // doctor/nurse: paid by accounting
+        if (service_is_medical($conn, $es_service_id)) $es_commission = 0.0; // doctor: paid by accounting
         $es_split_comm    = round($es_commission / $es_session_count, 2);
         $es_group_id = null;
         for ($es_sess_n = 1; $es_sess_n <= $es_session_count; $es_sess_n++) {
@@ -1274,10 +1274,10 @@ function advance_extra_sessions(mysqli $conn, int $appt_id, int $actor_id, strin
 // ═══════════════════════════════════════════════════════════════════════════
 // ACTIONS — approve / decline / complete
 // ═══════════════════════════════════════════════════════════════════════════
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['approve','decline','checkin_appointment','complete','save_per_person_inline','revert_complete','assign_extra_therapist','assign_person_slot','remove_person_slot','approve_pending','remove_extra_service','complete_extra_session'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['approve','decline','checkin_appointment','complete','save_per_person_inline','revert_complete','assign_extra_therapist','assign_person_slot','remove_person_slot','approve_pending','remove_extra_service','complete_extra_session','set_doctor_price','assign_package_component_therapist'])) {
     // AJAX actions return JSON — use the bool variant so a failed token
     // sends a parseable JSON error instead of die(plain-text).
-    $_ajax_actions = ['assign_person_slot', 'remove_person_slot', 'assign_extra_therapist', 'approve_pending', 'remove_extra_service', 'complete_extra_session'];
+    $_ajax_actions = ['assign_person_slot', 'remove_person_slot', 'assign_extra_therapist', 'approve_pending', 'remove_extra_service', 'complete_extra_session', 'set_doctor_price', 'assign_package_component_therapist'];
     if (in_array($_POST['action'] ?? '', $_ajax_actions)) {
         if (!verify_csrf_token_ajax()) {
             header('Content-Type: application/json');
@@ -1320,7 +1320,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             $assigned_count = (int)$chk->get_result()->fetch_assoc()['covered']; $chk->close();
 
             $people_needed = (int)($appt['people_count'] ?? 1);
-            // Doctor / Nurse service: nobody from the therapist list is assigned.
+            // Doctor service: nobody from the therapist list is assigned.
             if (service_is_medical($conn, (int)$appt['service_id'])) $assigned_count = max($assigned_count, $people_needed);
 
             if ($assigned_count === 0) {
@@ -1948,9 +1948,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 $charged_for_commission = floatval($cp_r['total_amount'] ?? 0);
             }
 
-            $at_list = $conn->prepare("SELECT id, therapist_id, IFNULL(people_handled, 1) AS people_handled FROM appointment_therapists WHERE appointment_id=?");
+            $at_list = $conn->prepare("SELECT id, therapist_id, IFNULL(people_handled, 1) AS people_handled, IFNULL(person_slot, 1) AS person_slot, notes FROM appointment_therapists WHERE appointment_id=?");
             $at_list->bind_param("i", $appt_id); $at_list->execute();
             $done_therapists = $at_list->get_result()->fetch_all(MYSQLI_ASSOC); $at_list->close();
+
+            // Per person_slot, the "default" therapist is whoever's row ISN'T
+            // a package-component override (see assign_package_component_therapist)
+            // -- an unoverridden component is credited to them.
+            $slot_default_tid = [];
+            foreach ($done_therapists as $dt) {
+                $slot = (int)$dt['person_slot'];
+                if (($dt['notes'] ?? '') !== 'pkg_override') {
+                    $slot_default_tid[$slot] = (int)$dt['therapist_id']; // the real main row wins
+                } elseif (!isset($slot_default_tid[$slot])) {
+                    $slot_default_tid[$slot] = (int)$dt['therapist_id']; // fallback if no main row found
+                }
+            }
 
             $svc_id = $appt['service_id'] ?? null;
 
@@ -1965,7 +1978,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 // commission, not one rate applied to this service's own price.
                 $done_pkg_components = $svc_id ? get_package_components($conn, (int)$svc_id) : [];
                 if ($svc_id && $charged_for_commission > 0 && !empty($done_pkg_components)) {
-                    $commission_amt = compute_package_commission($conn, (int)$svc_id, (int)$tid)['total'] * $ph;
+                    $dt_default_tid = $slot_default_tid[(int)$dt['person_slot']] ?? (int)$tid;
+                    $commission_amt = compute_package_commission($conn, (int)$svc_id, $dt_default_tid, (int)$appt_id, (int)$dt['person_slot'], (int)$tid)['total'] * $ph;
                 } elseif ($svc_id && ($charged_for_commission > 0 || ($appt['rate_type'] ?? '') === 'influencer')) {
                     // Influencer / PR bookings are ₱0 by design but still pay the
                     // therapist the influencer flat rate, so they skip the "> 0" gate.
@@ -2002,7 +2016,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     }
                 }
 
-                if ($svc_id && service_is_medical($conn, (int)$svc_id)) $commission_amt = 0.00; // doctor/nurse: paid by accounting
+                if ($svc_id && service_is_medical($conn, (int)$svc_id)) $commission_amt = 0.00; // doctor: paid by accounting
                 // Write commission back to appointment_therapists
                 $cu = $conn->prepare("UPDATE appointment_therapists SET commission=? WHERE id=?");
                 $cu->bind_param("di", $commission_amt, $dt['id']); $cu->execute(); $cu->close();
@@ -2270,6 +2284,105 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             echo json_encode(['success' => true]);
             exit();
 
+        } elseif ($action === 'assign_package_component_therapist') {
+            ensure_appointment_package_therapists_table($conn);
+            $pct_component  = intval($_POST['component_service_id'] ?? 0);
+            $pct_slot       = max(1, intval($_POST['person_slot'] ?? 1));
+            $pct_tid_raw    = $_POST['therapist_id'] ?? '';
+            $pct_reset      = ($pct_tid_raw === '__reset__');
+            $pct_tid        = $pct_reset ? null : intval($pct_tid_raw);
+            $pct_svc_id     = (int)$appt['service_id'];
+
+            $pct_components = get_package_components($conn, $pct_svc_id);
+            $pct_valid_ids  = array_map(fn($c) => (int)$c['component_service_id'], $pct_components);
+
+            header('Content-Type: application/json');
+            if ($pct_component <= 0 || !in_array($pct_component, $pct_valid_ids, true)) {
+                echo json_encode(['success' => false, 'message' => 'This service is not part of this package.']); exit();
+            }
+            if (!$pct_reset) {
+                if ($pct_tid <= 0) {
+                    echo json_encode(['success' => false, 'message' => 'Please select a therapist.']); exit();
+                }
+                if (empty($_POST['override'])) {
+                    $pct_qualified = get_booking_qualified_therapist_ids($conn, $pct_component);
+                    if (!in_array($pct_tid, $pct_qualified, true)) {
+                        echo json_encode(['success' => false, 'message' => 'Therapist is not qualified for this service.']); exit();
+                    }
+                }
+            }
+
+            // Capture who held this component before we touch it, so a reset
+            // can clean up a therapist row this action added and nothing else needs.
+            $pct_prev_q = $conn->prepare("SELECT therapist_id FROM appointment_package_therapists WHERE appointment_id=? AND component_service_id=? AND person_slot=?");
+            $pct_prev_q->bind_param("iii", $appt_id, $pct_component, $pct_slot); $pct_prev_q->execute();
+            $pct_prev_tid = (int)($pct_prev_q->get_result()->fetch_assoc()['therapist_id'] ?? 0); $pct_prev_q->close();
+
+            $pd = $conn->prepare("DELETE FROM appointment_package_therapists WHERE appointment_id=? AND component_service_id=? AND person_slot=?");
+            $pd->bind_param("iii", $appt_id, $pct_component, $pct_slot); $pd->execute(); $pd->close();
+
+            if (!$pct_reset) {
+                $pi = $conn->prepare("INSERT INTO appointment_package_therapists (appointment_id, component_service_id, therapist_id, person_slot) VALUES (?,?,?,?)");
+                $pi->bind_param("iiii", $appt_id, $pct_component, $pct_tid, $pct_slot);
+                $pi->execute(); $pi->close();
+
+                // The override therapist needs their own appointment_therapists
+                // row to actually get paid for this component -- the unique key
+                // there is (appointment_id, therapist_id), so a second real
+                // person on the same appointment is already supported, just
+                // never wired up to a live action before this one. Add it only
+                // if they don't already have a row (e.g. they're already the
+                // main therapist for another slot, or hold another component).
+                $pt_exists_q = $conn->prepare("SELECT id FROM appointment_therapists WHERE appointment_id=? AND therapist_id=?");
+                $pt_exists_q->bind_param("ii", $appt_id, $pct_tid); $pt_exists_q->execute();
+                if (!$pt_exists_q->get_result()->fetch_assoc()) {
+                    $pt_ins = $conn->prepare("INSERT INTO appointment_therapists (appointment_id, therapist_id, person_slot, notes, commission, people_handled) VALUES (?,?,?,?,0,1)");
+                    $pt_note = 'pkg_override';
+                    $pt_ins->bind_param("iiis", $appt_id, $pct_tid, $pct_slot, $pt_note); $pt_ins->execute(); $pt_ins->close();
+                }
+                $pt_exists_q->close();
+            } elseif ($pct_prev_tid > 0) {
+                // Reset: if that therapist no longer holds any component here
+                // and their row was only added for this, drop the row -- it
+                // would otherwise sit at ₱0 commission forever.
+                $pt_still_q = $conn->prepare("SELECT id FROM appointment_package_therapists WHERE appointment_id=? AND therapist_id=?");
+                $pt_still_q->bind_param("ii", $appt_id, $pct_prev_tid); $pt_still_q->execute();
+                $pt_still_has = (bool)$pt_still_q->get_result()->fetch_assoc(); $pt_still_q->close();
+                if (!$pt_still_has) {
+                    $pt_rm = $conn->prepare("DELETE FROM appointment_therapists WHERE appointment_id=? AND therapist_id=? AND notes='pkg_override'");
+                    $pt_rm->bind_param("ii", $appt_id, $pct_prev_tid); $pt_rm->execute(); $pt_rm->close();
+                }
+            }
+
+            // Recompute commission for every therapist now on this
+            // appointment -- each row only gets its own share (see
+            // compute_package_commission()), so nothing is double-counted or
+            // left unpaid whichever rows changed above. Per person_slot, the
+            // "default" therapist is whoever's row isn't a package-component
+            // override -- an unoverridden component is credited to them.
+            $all_t = $conn->prepare("SELECT id, therapist_id, IFNULL(person_slot,1) AS person_slot, notes FROM appointment_therapists WHERE appointment_id=? AND therapist_id IS NOT NULL");
+            $all_t->bind_param("i", $appt_id); $all_t->execute();
+            $all_rows = $all_t->get_result()->fetch_all(MYSQLI_ASSOC); $all_t->close();
+            $pct_slot_default = [];
+            foreach ($all_rows as $at_row) {
+                $slot = (int)$at_row['person_slot'];
+                if (($at_row['notes'] ?? '') !== 'pkg_override') {
+                    $pct_slot_default[$slot] = (int)$at_row['therapist_id'];
+                } elseif (!isset($pct_slot_default[$slot])) {
+                    $pct_slot_default[$slot] = (int)$at_row['therapist_id'];
+                }
+            }
+            foreach ($all_rows as $at_row) {
+                $at_slot = (int)$at_row['person_slot'];
+                $at_default = $pct_slot_default[$at_slot] ?? (int)$at_row['therapist_id'];
+                $at_comm = compute_package_commission($conn, $pct_svc_id, $at_default, $appt_id, $at_slot, (int)$at_row['therapist_id'])['total'];
+                $cu = $conn->prepare("UPDATE appointment_therapists SET commission=? WHERE id=?");
+                $cu->bind_param("di", $at_comm, $at_row['id']); $cu->execute(); $cu->close();
+            }
+
+            echo json_encode(['success' => true]);
+            exit();
+
         } elseif ($action === 'assign_extra_therapist') {
             $aes_id      = intval($_POST['aes_id'] ?? 0);
             $new_tid_raw = $_POST['therapist_id'] ?? '';
@@ -2295,6 +2408,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 echo json_encode(['success' => true]);
                 exit();
             }
+
+        } elseif ($action === 'set_doctor_price') {
+            // Doctor/nurse-administered services (BOTOX, Fillers, HIFU, etc. --
+            // flagged is_medical) have no fixed catalog price; the real amount
+            // is only known once the doctor has actually assessed/treated the
+            // patient. This sets that real total directly on the order, so the
+            // existing Complete/discount/payment logic downstream just reads it
+            // from orders.total_amount exactly as if it had been the original
+            // booked price -- no changes needed there.
+            header('Content-Type: application/json');
+            if (!service_is_medical($conn, (int)$appt['service_id'])) {
+                echo json_encode(['success' => false, 'message' => 'This service has a fixed price -- nothing to set.']); exit();
+            }
+            if (in_array($appt['status'], ['completed', 'cancelled', 'declined'], true)) {
+                echo json_encode(['success' => false, 'message' => 'This appointment is already closed.']); exit();
+            }
+            $dp_price = $_POST['doctor_price'] ?? '';
+            if (!is_numeric($dp_price) || floatval($dp_price) < 0) {
+                echo json_encode(['success' => false, 'message' => 'Enter a valid amount.']); exit();
+            }
+            $dp_total  = round(floatval($dp_price), 2);
+            $dp_people = max(1, (int)($appt['people_count'] ?? 1));
+            $dp_per_person = round($dp_total / $dp_people, 2);
+
+            if (empty($appt['order_item_id'])) {
+                echo json_encode(['success' => false, 'message' => 'No linked order for this appointment.']); exit();
+            }
+            $dp_oi = $conn->prepare("SELECT o.id AS order_id, o.payment_status FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.id = ? LIMIT 1");
+            $dp_oi->bind_param("i", $appt['order_item_id']); $dp_oi->execute();
+            $dp_order = $dp_oi->get_result()->fetch_assoc(); $dp_oi->close();
+            if (!$dp_order) {
+                echo json_encode(['success' => false, 'message' => 'No linked order found.']); exit();
+            }
+            if ($dp_order['payment_status'] === 'paid') {
+                echo json_encode(['success' => false, 'message' => 'Already paid -- the price can no longer be changed here.']); exit();
+            }
+
+            $conn->begin_transaction();
+            try {
+                $u1 = $conn->prepare("UPDATE appointments SET charged_price = ? WHERE id = ?");
+                $u1->bind_param("di", $dp_total, $appt_id); $u1->execute(); $u1->close();
+
+                $u2 = $conn->prepare("UPDATE order_items SET price = ?, subtotal = ? WHERE id = ?");
+                $u2->bind_param("ddi", $dp_per_person, $dp_total, $appt['order_item_id']); $u2->execute(); $u2->close();
+
+                $u3 = $conn->prepare("UPDATE orders SET total_amount = ? WHERE id = ?");
+                $u3->bind_param("di", $dp_total, $dp_order['order_id']); $u3->execute(); $u3->close();
+
+                $conn->commit();
+            } catch (\Throwable $e) {
+                $conn->rollback();
+                echo json_encode(['success' => false, 'message' => 'Could not save -- please try again.']); exit();
+            }
+
+            log_activity($conn, 'doctor_price_set', "Set doctor's price for appointment #{$appt_id} ({$appt['service_name']}): ₱" . number_format($dp_total, 2), 'appointment', $appt_id);
+            echo json_encode(['success' => true]);
+            exit();
 
         } elseif ($action === 'remove_extra_service') {
             $rm_extra_id = intval($_POST['extra_id'] ?? 0);
@@ -2874,7 +3044,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
     } elseif (empty($cs_row['session_count']) || (int)$cs_row['session_count'] <= 1) {
         $message = "This appointment is not linked to a session-count package."; $message_type = "danger";
     } elseif (empty($cs_row['therapist_id']) && !service_is_medical($conn, (int)$cs_row['service_id'])) {
-        // (A Doctor / Nurse service has no therapist and no commission.)
+        // (A Doctor service has no therapist and no commission.)
         $message = "Assign a specific therapist to Session {$cs_row['session_number']} before completing it — commission can't be calculated otherwise."; $message_type = "danger";
     } else {
         $session_count_total = (int)$cs_row['session_count'];
@@ -2903,7 +3073,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
             }
         }
 
-        if (service_is_medical($conn, (int)$cs_row['service_id'])) $commission_amt = 0.00; // doctor/nurse: paid by accounting
+        if (service_is_medical($conn, (int)$cs_row['service_id'])) $commission_amt = 0.00; // doctor: paid by accounting
 
         $conn->begin_transaction();
         try {

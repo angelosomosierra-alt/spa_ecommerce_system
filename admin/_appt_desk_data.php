@@ -80,10 +80,17 @@ function appt_desk_data(mysqli $conn, int $done_days = 7): array {
             ];
         }
     }
+    $pkg_components = $pkg_therapists = [];
     if ($ids) {
         $in = implode(',', $ids); // ints only
         foreach ($conn->query("SELECT appointment_id, person_slot, therapist_id FROM appointment_therapists WHERE appointment_id IN ($in) ORDER BY person_slot")->fetch_all(MYSQLI_ASSOC) as $r) {
             $slots[(int)$r['appointment_id']][] = ['slot' => (int)$r['person_slot'], 'therapist_id' => $r['therapist_id'] !== null ? (int)$r['therapist_id'] : null];
+        }
+        ensure_appointment_package_therapists_table($conn);
+        foreach ($conn->query("SELECT appointment_id, component_service_id, therapist_id, person_slot FROM appointment_package_therapists WHERE appointment_id IN ($in)")->fetch_all(MYSQLI_ASSOC) as $r) {
+            $pkg_therapists[(int)$r['appointment_id']][] = [
+                'service_id' => (int)$r['component_service_id'], 'therapist_id' => (int)$r['therapist_id'], 'slot' => (int)$r['person_slot'],
+            ];
         }
         foreach ($conn->query("
             SELECT aes.id, aes.appointment_id, aes.service_id, aes.therapist_id, aes.person_label, aes.charged_price,
@@ -140,6 +147,20 @@ function appt_desk_data(mysqli $conn, int $done_days = 7): array {
     $qual = function (int $sid) use ($conn, &$qual_cache) {
         if (!isset($qual_cache[$sid])) $qual_cache[$sid] = get_booking_qualified_therapist_ids($conn, $sid);
         return $qual_cache[$sid];
+    };
+    // Multi-component package (service_package_components), not to be
+    // confused with a multi-session package (appointment_sessions) -- a
+    // single-session booking can still bundle 2+ real services, each
+    // possibly handled by a different therapist (see
+    // appointment_package_therapists / assign_package_component_therapist).
+    $pkg_comp_cache = [];
+    $pkg_comp = function (int $sid) use ($conn, $qual, &$pkg_comp_cache) {
+        if (!isset($pkg_comp_cache[$sid])) {
+            $pkg_comp_cache[$sid] = array_map(fn($c) => [
+                'service_id' => (int)$c['component_service_id'], 'name' => $c['name'], 'qual' => $qual((int)$c['component_service_id']),
+            ], get_package_components($conn, $sid));
+        }
+        return $pkg_comp_cache[$sid];
     };
 
     $out = [];
@@ -231,8 +252,10 @@ function appt_desk_data(mysqli $conn, int $done_days = 7): array {
                 'qual' => $qual((int)$r['service_id']),
                 'med' => service_is_medical($conn, (int)$r['service_id']),
                 'nodisc' => service_discount_excluded($r['category_name'] ?? '', $r['service_name'] ?? ''),
+                'components' => $pkg_comp((int)$r['service_id']),
             ],
             'slots' => $slots[$id] ?? [],
+            'pkg_therapists' => $pkg_therapists[$id] ?? [],
             'resource_id' => $r['resource_id'] !== null ? (int)$r['resource_id'] : null,
             'addons' => array_values($addons),
             'sessions' => ((int)$r['session_count'] > 1) ? ($sessions[$id] ?? []) : [],
