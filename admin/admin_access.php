@@ -18,30 +18,31 @@
 function admin_page_roles(): array {
     return [
         // ── Main nav (all roles present in the sidebar) ───────────────────────
-        'index'                 => ['owner','it','hr','marketing','cashier'],
-        'services'              => ['owner','it','hr','marketing'],
-        'products'              => ['owner','it','hr','marketing'],
-        'inventory'             => ['owner','it','hr','marketing'],
-        'categories'            => ['owner','it','hr','marketing'],
-        'resources'             => ['owner','it','hr','marketing'],
-        'users'                 => ['owner','it','hr','marketing'],
-        'staff'                 => ['owner','it','hr','marketing'],
-        'appointments'          => ['owner','it','hr','marketing','cashier'],
-        'orders'                => ['owner','it','hr','marketing','cashier'],
-        'therapists'            => ['owner','it','hr','marketing','cashier'],
-        'analytics'             => ['owner','it','hr','marketing'],
-        'walkin'                => ['owner','it','hr','cashier','marketing'],
-        'partners'              => ['owner','it','hr','marketing'],
-        'vouchers'              => ['owner','it','hr','marketing'],
-        'discounts'             => ['owner','it','hr','marketing'],
-        'daily_report'          => ['owner','it','hr','marketing','cashier'],
-        'activity'              => ['owner','it','hr','marketing'],
-        'payment_log'           => ['owner','it'],
-        'help'                  => ['owner','it','hr','marketing','cashier'],
+        'index'                 => ['owner','it','hr','marketing','accounting','cashier'],
+        'services'              => ['owner','it','hr','marketing','accounting'],
+        'products'              => ['owner','it','hr','marketing','accounting'],
+        'inventory'             => ['owner','it','hr','marketing','accounting'],
+        'categories'            => ['owner','it','hr','marketing','accounting'],
+        'resources'             => ['owner','it','hr','marketing','accounting'],
+        'users'                 => ['owner','it','hr','marketing','accounting'],
+        'staff'                 => ['owner','it','hr','marketing','accounting'],
+        'appointments'          => ['owner','it','hr','marketing','accounting','cashier'],
+        'orders'                => ['owner','it','hr','marketing','accounting','cashier'],
+        'therapists'            => ['owner','it','hr','marketing','accounting','cashier'],
+        'analytics'             => ['owner','it','hr','marketing','accounting'],
+        'walkin'                => ['owner','it','hr','cashier','marketing','accounting'],
+        'partners'              => ['owner','it','hr','marketing','accounting'],
+        'vouchers'              => ['owner','it','hr','marketing','accounting'],
+        'discounts'             => ['owner','it','hr','marketing','accounting'],
+        'daily_report'          => ['owner','it','hr','marketing','accounting','cashier'],
+        'activity'              => ['owner','it','hr','marketing','accounting'],
+        'payment_log'           => ['owner','it','accounting'],
+        'help'                  => ['owner','it','hr','marketing','accounting','cashier'],
+        'drawer_turnover'       => ['owner','it','hr','marketing','accounting','cashier'],
         // ── Sub-pages (no sidebar entry) ─────────────────────────────────────
-        'assign_therapist'      => ['owner','it','hr','marketing','cashier'],
-        'feedback'              => ['owner','it','hr','marketing'],
-        'export_sales'          => ['owner','it','hr','marketing'],
+        'assign_therapist'      => ['owner','it','hr','marketing','accounting','cashier'],
+        'feedback'              => ['owner','it','hr','marketing','accounting'],
+        'export_sales'          => ['owner','it','hr','marketing','accounting'],
         'receptionist_settings' => ['owner'],
         'fix_double_encoded_text' => ['owner','it'],
     ];
@@ -53,26 +54,26 @@ function admin_page_roles(): array {
  */
 function admin_nav_items(): array {
     return [
-        ['file' => 'index',        'label' => 'Dashboard',    'roles' => ['owner','it','hr','marketing','cashier']],
-        ['file' => 'services',     'label' => 'Services',     'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'products',     'label' => 'Products',     'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'inventory',    'label' => 'Inventory',    'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'categories',   'label' => 'Categories',   'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'resources',    'label' => 'Resources',    'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'users',        'label' => 'Users',        'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'staff',        'label' => 'Staff',        'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'appointments', 'label' => 'Appointments', 'roles' => ['owner','it','hr','marketing','cashier']],
-        ['file' => 'orders',       'label' => 'Orders',       'roles' => ['owner','it','hr','marketing','cashier']],
-        ['file' => 'therapists',   'label' => 'Therapists',   'roles' => ['owner','it','hr','marketing','cashier']],
-        ['file' => 'analytics',    'label' => 'Analytics',    'roles' => ['owner','it','hr','marketing']],
+        ['file' => 'index',        'label' => 'Dashboard',    'roles' => ['owner','it','hr','marketing','accounting','cashier']],
+        ['file' => 'services',     'label' => 'Services',     'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'products',     'label' => 'Products',     'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'inventory',    'label' => 'Inventory',    'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'categories',   'label' => 'Categories',   'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'resources',    'label' => 'Resources',    'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'users',        'label' => 'Users',        'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'staff',        'label' => 'Staff',        'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'appointments', 'label' => 'Appointments', 'roles' => ['owner','it','hr','marketing','accounting','cashier']],
+        ['file' => 'orders',       'label' => 'Orders',       'roles' => ['owner','it','hr','marketing','accounting','cashier']],
+        ['file' => 'therapists',   'label' => 'Therapists',   'roles' => ['owner','it','hr','marketing','accounting','cashier']],
+        ['file' => 'analytics',    'label' => 'Analytics',    'roles' => ['owner','it','hr','marketing','accounting']],
         // Walk-in is no longer in the menu: Book Now (Dashboard) and the calendar
         // cover it. The page itself still works for old links and its PayMongo returns.
-        ['file' => 'partners',     'label' => 'Partners',     'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'discounts',    'label' => 'Discounts',    'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'daily_report', 'label' => 'Daily Report', 'roles' => ['owner','it','hr','marketing','cashier']],
-        ['file' => 'activity',    'label' => 'Activity Log', 'roles' => ['owner','it','hr','marketing']],
-        ['file' => 'payment_log', 'label' => 'Payment Log',  'roles' => ['owner','it']],
-        ['file' => 'help',        'label' => 'Help / Guide', 'roles' => ['owner','it','hr','marketing','cashier']],
+        ['file' => 'partners',     'label' => 'Partners',     'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'discounts',    'label' => 'Discounts',    'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'daily_report', 'label' => 'Daily Report', 'roles' => ['owner','it','hr','marketing','accounting','cashier']],
+        ['file' => 'activity',    'label' => 'Activity Log', 'roles' => ['owner','it','hr','marketing','accounting']],
+        ['file' => 'payment_log', 'label' => 'Payment Log',  'roles' => ['owner','it','accounting']],
+        ['file' => 'help',        'label' => 'Help / Guide', 'roles' => ['owner','it','hr','marketing','accounting','cashier']],
     ];
 }
 
@@ -81,7 +82,7 @@ function admin_nav_items(): array {
  * 'owner' is intentionally absent from every list — no UI path should create owners.
  */
 function creatable_roles(string $creator_role): array {
-    if ($creator_role === 'owner') return ['cashier', 'marketing', 'it', 'hr'];
+    if ($creator_role === 'owner') return ['cashier', 'marketing', 'it', 'hr', 'accounting'];
     return []; // only owner may create accounts
 }
 

@@ -12,11 +12,12 @@ $admin_username   = $_SESSION['username']   ?? 'Admin';
 $admin_initial    = strtoupper(substr($admin_username, 0, 1));
 $admin_role       = $_SESSION['admin_role'] ?? 'owner';
 $admin_role_label = match($admin_role) {
-    'cashier'   => 'Receptionist',
-    'marketing' => 'Marketing',
-    'it'        => 'IT Support',
-    'hr'        => 'HR',
-    default     => 'Owner',
+    'cashier'     => 'Receptionist',
+    'marketing'   => 'Marketing',
+    'it'          => 'IT Support',
+    'hr'          => 'HR',
+    'accounting'  => 'Accounting',
+    default       => 'Owner',
 };
 
 // ── Notification setup (admin = user_id IS NULL) ──────────────────────────────
