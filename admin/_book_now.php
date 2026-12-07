@@ -162,8 +162,9 @@ function book_now_data(mysqli $conn, ?string $date = null): array {
         ORDER BY on_duty DESC, ta.rotation_order IS NULL, ta.rotation_order, ta.time_in, t.full_name
     ")->fetch_all(MYSQLI_ASSOC);
 
+    ensure_service_resources_capacity_column($conn);
     $resources = $conn->query("
-        SELECT id, name, type FROM service_resources
+        SELECT id, name, type, capacity FROM service_resources
         WHERE is_active = 1
         ORDER BY FIELD(type,'room','chair','head_spa'), sort_order, name
     ")->fetch_all(MYSQLI_ASSOC);
@@ -177,7 +178,8 @@ function book_now_data(mysqli $conn, ?string $date = null): array {
                COALESCE(a.duration_minutes, s.session_time, 60) AS dur,
                (SELECT GROUP_CONCAT(DISTINCT at2.therapist_id) FROM appointment_therapists at2
                 WHERE at2.appointment_id = a.id AND at2.therapist_id IS NOT NULL) AS therapist_ids,
-               COALESCE(o.customer_name, u.full_name) AS who
+               COALESCE(o.customer_name, u.full_name) AS who,
+               GREATEST(1, IFNULL(a.people_count, 1)) AS people_count
         FROM appointments a
         LEFT JOIN services s ON s.id = a.service_id
         LEFT JOIN order_items oi ON oi.id = a.order_item_id
@@ -193,7 +195,7 @@ function book_now_data(mysqli $conn, ?string $date = null): array {
     $sb = $conn->prepare("
         SELECT NULL AS resource_id, HOUR(x.session_date) * 60 + MINUTE(x.session_date) AS start_min,
                COALESCE(x.duration_minutes, 60) AS dur, x.therapist_id AS therapist_ids,
-               COALESCE(o.customer_name, u.full_name) AS who
+               COALESCE(o.customer_name, u.full_name) AS who, 1 AS people_count
         FROM appointment_sessions x
         JOIN appointments a ON a.id = x.appointment_id
         LEFT JOIN order_items oi ON oi.id = a.order_item_id
@@ -259,13 +261,14 @@ function book_now_data(mysqli $conn, ?string $date = null): array {
             'brk'   => (bool)$t['on_break'],
         ], $therapists),
         'resources' => array_map(fn($r) => [
-            'id' => (int)$r['id'], 'name' => $r['name'], 'type' => $r['type'],
+            'id' => (int)$r['id'], 'name' => $r['name'], 'type' => $r['type'], 'cap' => max(1, (int)($r['capacity'] ?? 1)),
         ], $resources),
         'busy'      => array_map(fn($b) => [
             'r'   => $b['resource_id'] !== null ? (int)$b['resource_id'] : null,
             't'   => $b['therapist_ids'] ? array_map('intval', explode(',', $b['therapist_ids'])) : [],
             's'   => (int)$b['start_min'],
             'd'   => (int)$b['dur'],
+            'p'   => max(1, (int)$b['people_count']),
             'who' => $b['who'] ?: 'Booked',
         ], $busy),
     ];

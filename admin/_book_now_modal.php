@@ -271,7 +271,17 @@
     // whoever just got a service moves to the back of the queue.
     function canDo(t, it) { return t.on && it.svc.qual.indexOf(t.id) >= 0; }
     function thFree(id, t, d, busy) { return !busy.some(function (b) { return b.t.indexOf(id) >= 0 && ov(t, d, b.s, b.d); }); }
-    function roomFree(id, t, d, busy) { return !busy.some(function (b) { return b.r === id && ov(t, d, b.s, b.d); }); }
+    // A room holds 2 people at once (Room 1-4; Couples Room is one of these by
+    // another name) -- even across two separate bookings, not just 2 people
+    // sharing one appointment. Chairs and head spa stations hold 1
+    // (resource.cap, from service_resources.capacity). Free = everyone
+    // already overlapping this window, plus this one more person, still fits.
+    function roomFree(id, t, d, busy) {
+        var res = D.resources.filter(function (r) { return r.id === id; })[0];
+        var cap = res ? res.cap : 1;
+        var occupied = busy.reduce(function (sum, b) { return b.r === id && ov(t, d, b.s, b.d) ? sum + (b.p || 1) : sum; }, 0);
+        return (occupied + 1) <= cap;
+    }
     // MED: a Doctor service has no therapist -- it only needs a room.
     var MED = -1, LATER = -2; // LATER: booked now, therapist chosen in Appointments
     function pickTh(it, t, d, busy, rot, prefer) {
@@ -324,7 +334,7 @@
                 if (k === 0) firstWait += found.waited;
                 found.item = it; out[gi].push(found);
                 if (found.t) {
-                    busy.push({ r: found.r, t: [found.t], s: found.s, d: d });
+                    busy.push({ r: found.r, t: [found.t], s: found.s, d: d, p: 1 });
                     var ri = rot.indexOf(found.t); if (ri >= 0) { rot.splice(ri, 1); rot.push(found.t); }
                 }
                 guestEnd[gi] = found.s + d; if (found.t > 0) lastTh[gi] = found.t; lastR[gi] = found.r;

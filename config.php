@@ -760,22 +760,40 @@ function ensure_commission_events_view($conn): void {
 // appointment_sessions) are not individually resource-tracked in this pass.
 const RESOURCE_OCCUPYING_STATUSES = ['pending', 'assigned', 'approved'];
 
+function ensure_service_resources_capacity_column($conn): void {
+    $conn->query("ALTER TABLE service_resources ADD COLUMN IF NOT EXISTS capacity INT NOT NULL DEFAULT 1");
+}
+
 /**
- * Is $resource_id free for the given [start, start+duration) window?
- * Mirrors the interval-overlap pattern already used for therapist conflict
- * checks (admin/walkin.php, admin/appointments.php): an existing occupant
- * conflicts when its start is before the new window's end AND its own end
- * is after the new window's start. duration_minutes falls back to the
- * service's session_time when NULL — online (checkout.php) bookings never
- * set appointments.duration_minutes directly, only walk-in bookings do.
+ * Is $resource_id free for $people_count more people in the given
+ * [start, start+duration) window? Mirrors the interval-overlap pattern
+ * already used for therapist conflict checks (admin/walkin.php,
+ * admin/appointments.php): an existing occupant overlaps when its start is
+ * before the new window's end AND its own end is after the new window's
+ * start. duration_minutes falls back to the service's session_time when
+ * NULL — online (checkout.php) bookings never set
+ * appointments.duration_minutes directly, only walk-in bookings do.
+ *
+ * A room holds 2 people at once (Room 1-4; Couples Room is one of these by
+ * another name), even across two completely separate bookings/customers --
+ * not just 2 people sharing one appointment. Chairs and head spa stations
+ * hold 1 (service_resources.capacity; self-heals to that default, rooms set
+ * to 2). Available = sum of every overlapping occupant's own people_count,
+ * plus this request's own $people_count, fits within that capacity.
  */
-function is_resource_available(int $resource_id, string $start_datetime, int $duration_minutes, ?int $exclude_appointment_id = null): bool {
+function is_resource_available(int $resource_id, string $start_datetime, int $duration_minutes, ?int $exclude_appointment_id = null, int $people_count = 1): bool {
     global $conn;
     if ($resource_id <= 0 || $duration_minutes <= 0) return false;
+    ensure_service_resources_capacity_column($conn);
+
+    $cap_stmt = $conn->prepare("SELECT capacity FROM service_resources WHERE id = ?");
+    $cap_stmt->bind_param("i", $resource_id); $cap_stmt->execute();
+    $capacity = (int)($cap_stmt->get_result()->fetch_assoc()['capacity'] ?? 1); $cap_stmt->close();
+    if ($capacity < 1) $capacity = 1;
 
     $statuses = "'" . implode("','", RESOURCE_OCCUPYING_STATUSES) . "'";
     $sql = "
-        SELECT a.id
+        SELECT COALESCE(SUM(GREATEST(1, IFNULL(a.people_count, 1))), 0) AS occupied
         FROM appointments a
         LEFT JOIN services s ON s.id = a.service_id
         WHERE a.resource_id = ?
@@ -790,21 +808,20 @@ function is_resource_available(int $resource_id, string $start_datetime, int $du
         $types .= "i";
         $params[] = $exclude_appointment_id;
     }
-    $sql .= " LIMIT 1";
 
     $stmt = $conn->prepare($sql);
     $stmt->bind_param($types, ...$params);
     $stmt->execute();
-    $conflict = $stmt->get_result()->fetch_assoc();
+    $occupied = (int)($stmt->get_result()->fetch_assoc()['occupied'] ?? 0);
     $stmt->close();
-    return $conflict === null;
+    return ($occupied + max(1, $people_count)) <= $capacity;
 }
 
 /**
- * Active resources of $type with no conflicting occupant in the given window.
- * Returns full service_resources rows, ordered by sort_order.
+ * Active resources of $type with room for $people_count more people in the
+ * given window. Returns full service_resources rows, ordered by sort_order.
  */
-function get_available_resources(string $type, string $start_datetime, int $duration_minutes): array {
+function get_available_resources(string $type, string $start_datetime, int $duration_minutes, int $people_count = 1): array {
     global $conn;
     $stmt = $conn->prepare("SELECT * FROM service_resources WHERE type = ? AND is_active = 1 ORDER BY sort_order");
     $stmt->bind_param("s", $type);
@@ -814,7 +831,7 @@ function get_available_resources(string $type, string $start_datetime, int $dura
 
     return array_values(array_filter(
         $all,
-        fn($r) => is_resource_available((int)$r['id'], $start_datetime, $duration_minutes)
+        fn($r) => is_resource_available((int)$r['id'], $start_datetime, $duration_minutes, null, $people_count)
     ));
 }
 
