@@ -774,11 +774,21 @@ if (!($LOCK_FEATURE_ENABLED && !empty($rpt['is_locked']))) {
     $_pk->bind_param("s", $report_date); $_pk->execute();
     foreach ($_pk->get_result()->fetch_all(MYSQLI_ASSOC) as $_r) {
         if (service_is_medical($conn, (int)$_r['service_id'])) continue; // doctor: no commission
-        $_ths = $conn->query("SELECT id, therapist_id, IFNULL(people_handled,1) AS ph, commission FROM appointment_therapists WHERE appointment_id = " . (int)$_r['appt_id'] . " AND therapist_id IS NOT NULL")->fetch_all(MYSQLI_ASSOC);
+        $_ths = $conn->query("SELECT id, therapist_id, IFNULL(people_handled,1) AS ph, IFNULL(person_slot,1) AS person_slot, notes, commission FROM appointment_therapists WHERE appointment_id = " . (int)$_r['appt_id'] . " AND therapist_id IS NOT NULL")->fetch_all(MYSQLI_ASSOC);
+        // Per person_slot, the "default" therapist is whoever's row isn't a
+        // package-component override (see assign_package_component_therapist)
+        // -- an unoverridden component is credited to them.
+        $_slot_default = [];
+        foreach ($_ths as $_t) {
+            $_slot = (int)$_t['person_slot'];
+            if (($_t['notes'] ?? '') !== 'pkg_override') $_slot_default[$_slot] = (int)$_t['therapist_id'];
+            elseif (!isset($_slot_default[$_slot])) $_slot_default[$_slot] = (int)$_t['therapist_id'];
+        }
         $_changed = false; $_total = 0.0; $_first_tid = 0;
         foreach ($_ths as $_t) {
             $_c = (float)$_t['commission'];
-            $_want = round(compute_package_commission($conn, (int)$_r['service_id'], (int)$_t['therapist_id'])['total'] * max(1, (int)$_t['ph']), 2);
+            $_default_tid = $_slot_default[(int)$_t['person_slot']] ?? (int)$_t['therapist_id'];
+            $_want = round(compute_package_commission($conn, (int)$_r['service_id'], $_default_tid, (int)$_r['appt_id'], (int)$_t['person_slot'], (int)$_t['therapist_id'])['total'] * max(1, (int)$_t['ph']), 2);
             if ($_want > 0 && round($_want - $_c, 2) != 0.0) {
                 $_c = $_want;
                 $_u = $conn->prepare("UPDATE appointment_therapists SET commission = ? WHERE id = ?");

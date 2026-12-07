@@ -271,6 +271,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
 
     // ── Helpers about a booking ───────────────────────────────────────────
     function slotOf(a, n) { return (a.slots.filter(function (s) { return s.slot === n; })[0] || {}).therapist_id; }
+    function compOf(a, sid, n) { var row = a.pkg_therapists.filter(function (p) { return p.service_id === sid && p.slot === n; })[0]; return row ? row.therapist_id : undefined; }
     function hasSlotRow(a, n) { return a.slots.some(function (s) { return s.slot === n; }); }
     function missing(a, strict) {
         var m = [];
@@ -523,6 +524,18 @@ $DESK_MODAL = !empty($DESK_MODAL);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.open) closeDrawer(); });
 
     function isOvr(sel) { var o = sel.options[sel.selectedIndex]; return o && o.dataset.ovr ? '1' : ''; }
+    function compSelect(a, c, n) {
+        var mainId = slotOf(a, n), ovrId = compOf(a, c.service_id, n), val = ovrId !== undefined ? ovrId : mainId;
+        var opts = D.therapists.filter(function (t) { return c.qual.indexOf(t.id) >= 0; });
+        var others = D.therapists.filter(function (t) { return c.qual.indexOf(t.id) < 0; });
+        function o(t) { return '<option value="' + t.id + '"' + (t.id === val ? ' selected' : '') + '>' + esc(t.name) + (t.on ? '' : ' (off duty)') + '</option>'; }
+        function oOvr(t) { return '<option value="' + t.id + '" data-ovr="1"' + (t.id === val ? ' selected' : '') + '>' + esc(t.name) + (t.on ? '' : ' (off duty)') + '</option>'; }
+        return '<select data-pkgcomp="' + c.service_id + '" data-pkgslot="' + n + '">' +
+            '<option value="__reset__"' + (ovrId === undefined ? ' selected' : '') + '>Same as main' + (mainId && TH[mainId] ? ' (' + esc(TH[mainId].name) + ')' : '') + '</option>' +
+            opts.map(o).join('') +
+            (others.length ? '<optgroup label="Not trained · pick anyway">' + others.map(oOvr).join('') + '</optgroup>' : '') +
+            '</select>';
+    }
     function therSelect(qual, val, attrs, allowAny) {
         var opts = D.therapists.filter(function (t) { return qual.indexOf(t.id) >= 0; });
         // Therapists not trained for it can still be picked on purpose
@@ -693,6 +706,22 @@ $DESK_MODAL = !empty($DESK_MODAL);
             slotsHtml += '<div><label class="dk-lbl">Therapist' + (a.people > 1 ? ' · person ' + n : '') + '</label>' +
                 (locked ? '<div class="dk-hint">' + esc(TH[slotOf(a, n)] ? TH[slotOf(a, n)].name : '—') + '</div>' : therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '"', a.status === 'pending')) + '</div>';
         }
+        // Multi-component package (2+ real services under one price/session,
+        // e.g. "Body Package 1" = Swedish + Ventosa) -- NOT the same as a
+        // multi-session package (isPkg below). One therapist is assumed for
+        // every component by default; this lets a different one be picked
+        // per component when that's actually what happened.
+        var compsHtml = '';
+        if (!a.service.med && a.service.components && a.service.components.length > 1 && !locked) {
+            compsHtml = '<div class="dk-inline"><label class="dk-lbl">Per-service therapist <small>(only if a different therapist did one part)</small></label>' +
+                a.service.components.map(function (c) {
+                    var rows = '';
+                    for (var n = 1; n <= a.people; n++) {
+                        rows += '<div class="dk-g2"><div><small>' + esc(c.name) + (a.people > 1 ? ' · person ' + n : '') + '</small>' + compSelect(a, c, n) + '</div></div>';
+                    }
+                    return rows;
+                }).join('') + '</div>';
+        }
         var sessHtml = '';
         if (isPkg(a)) {
             sessHtml = '<div class="dk-sess">' + a.sessions.map(function (x) {
@@ -718,6 +747,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 (a.service.price <= 0 ? '<p class="dk-hint">Walang fixed price ang serbisyong ito -- ilagay ang totoong presyo mula sa doktor.</p>' : '') : '') +
             (canAdd(a) && !isPkg(a) && !S.add ? '<button type="button" class="dk-btn" id="dkUpOpen" style="align-self:flex-start;">Upgrade service</button>' : '') +
             '<div class="dk-g2">' + slotsHtml + '<div><label class="dk-lbl" for="dkRoom">Room</label>' + (locked ? '<div class="dk-hint">' + esc(RES[a.resource_id] ? RES[a.resource_id].name : '—') + '</div>' : roomSelect(a)) + '</div></div>' +
+            compsHtml +
             ('<div class="dk-g2"><div><label class="dk-lbl" for="dkSlip">' + (a.slip_aes ? 'Aesthetic slip #' : 'Slip #') + '</label>' + (locked ? '<div class="dk-hint">' + esc(a.slip || '—') + '</div>' : '<input id="dkSlip" type="text" maxlength="50" placeholder="' + (a.slip_aes ? 'Aesthetic slip number' : 'Service slip number') + '" value="' + esc(a.slip || '') + '">') + '</div>' +
              '<div><label class="dk-lbl">Slip type</label><span class="dk-slipk ' + (a.slip_aes ? 'aes' : 'spa') + '">' + (a.slip_aes ? 'Aesthetic slip' : 'Spa slip') + '</span></div></div>') +
             sessHtml + '</div>';
@@ -915,6 +945,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
         wireAdd(a);
         wireProducts(a);
         W.querySelectorAll('[data-slot]').forEach(function (s) { s.onchange = function () { if (s.value) post('assign_person_slot', a.id, { person_slot: s.dataset.slot, therapist_id: s.value, override: isOvr(s) }, true); }; });
+        W.querySelectorAll('[data-pkgcomp]').forEach(function (s) { s.onchange = function () { post('assign_package_component_therapist', a.id, { component_service_id: s.dataset.pkgcomp, person_slot: s.dataset.pkgslot, therapist_id: s.value, override: isOvr(s) }, true); }; });
         W.querySelectorAll('[data-xth]').forEach(function (s) { s.onchange = function () {
             if (!s.value) return;
             var rows = a.addons[+s.dataset.xth].rows, chain = Promise.resolve();

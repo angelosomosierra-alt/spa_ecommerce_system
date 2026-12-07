@@ -1025,28 +1025,73 @@ function get_package_components($conn, int $package_service_id): array {
     return $rows;
 }
 
-// Sums each component's own standalone commission for $therapist_id -- same
-// math as a normal single-service commission calc, just run once per
-// component and added up. Returns total 0.00 (with components => []) when
-// $package_service_id isn't actually a package, so callers can use an empty
-// 'components' array as the "not a package" signal.
-function compute_package_commission($conn, int $package_service_id, int $therapist_id): array {
+function ensure_appointment_package_therapists_table($conn): void {
+    $conn->query("CREATE TABLE IF NOT EXISTS appointment_package_therapists (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        appointment_id INT NOT NULL,
+        component_service_id INT NOT NULL,
+        therapist_id INT NOT NULL,
+        person_slot INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_appt_component_slot (appointment_id, component_service_id, person_slot),
+        KEY idx_appt (appointment_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+}
+
+// Per-component therapist overrides recorded for one appointment (see
+// appointment_package_therapists). Keyed "component_service_id:person_slot"
+// so compute_package_commission() can look an override up per component.
+function get_package_therapist_overrides($conn, int $appointment_id): array {
+    ensure_appointment_package_therapists_table($conn);
+    $stmt = $conn->prepare("SELECT component_service_id, therapist_id, person_slot FROM appointment_package_therapists WHERE appointment_id = ?");
+    $stmt->bind_param("i", $appointment_id);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    $out = [];
+    foreach ($rows as $r) {
+        $out[$r['component_service_id'] . ':' . $r['person_slot']] = (int)$r['therapist_id'];
+    }
+    return $out;
+}
+
+// Sums each component's own standalone commission, but ONLY for the
+// components actually credited to the therapist whose share is being asked
+// for -- 'total' is that one therapist's own share, never anyone else's.
+// $default_therapist_id is the slot's main/original assignment -- a
+// component with no recorded override is credited to THEM, regardless of
+// whose share this particular call is computing (so calling this once per
+// therapist on the appointment always agrees on who a plain, unoverridden
+// component belongs to). $for_therapist_id is whose share to total up;
+// omitted, it defaults to $default_therapist_id, so a plain call (one
+// therapist, no overrides) behaves exactly as before this had per-component
+// overrides: 'total' is the full package commission. When $appointment_id is
+// given and appointment_package_therapists has an override for a component
+// (a different therapist actually did that one part), that component is
+// credited to the override therapist instead. No overrides recorded =>
+// identical output to before this existed. Returns total 0.00 (with
+// components => []) when $package_service_id isn't actually a package, so
+// callers can use an empty 'components' array as the "not a package" signal.
+function compute_package_commission($conn, int $package_service_id, int $default_therapist_id, int $appointment_id = 0, int $person_slot = 1, ?int $for_therapist_id = null): array {
+    $for_therapist_id = $for_therapist_id ?? $default_therapist_id;
     $components = get_package_components($conn, $package_service_id);
+    $overrides = $appointment_id > 0 ? get_package_therapist_overrides($conn, $appointment_id) : [];
     $total = 0.00;
     $breakdown = [];
     foreach ($components as $comp) {
+        $comp_therapist_id = $overrides[$comp['component_service_id'] . ':' . $person_slot] ?? $default_therapist_id;
         $rate = 0.00;
-        if ($therapist_id > 0) {
+        if ($comp_therapist_id > 0) {
             $cm = $conn->prepare("SELECT commission_percent FROM therapist_commission WHERE therapist_id = ? AND service_id = ? LIMIT 1");
-            $cm->bind_param("ii", $therapist_id, $comp['component_service_id']);
+            $cm->bind_param("ii", $comp_therapist_id, $comp['component_service_id']);
             $cm->execute();
             $rate = floatval($cm->get_result()->fetch_assoc()['commission_percent'] ?? 0);
             $cm->close();
         }
         $base = get_commission_base_price((int)$comp['component_service_id'], null, (float)$comp['price']);
         $comm = round($base * $rate / 100, 2);
-        $total += $comm;
-        $breakdown[] = ['service_id' => (int)$comp['component_service_id'], 'name' => $comp['name'], 'base' => $base, 'rate' => $rate, 'commission' => $comm];
+        if ($comp_therapist_id === $for_therapist_id) $total += $comm;
+        $breakdown[] = ['service_id' => (int)$comp['component_service_id'], 'name' => $comp['name'], 'base' => $base, 'rate' => $rate, 'commission' => $comm, 'therapist_id' => $comp_therapist_id];
     }
     return ['total' => round($total, 2), 'components' => $breakdown];
 }
