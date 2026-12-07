@@ -457,7 +457,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
                     }).join('') + '</div>' : '') +
                     '<div class="dk-svcs"><span>' + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + (main.status === 'approved' && (waiting.length || done.length) ? ' <small>· in session · ' + tm(main.when) + '</small>' : (waiting.length ? ' <small>· main service</small>' : '')) + '</span>' +
                         main.addons.map(function (x) { return '<span>+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + '</span>'; }).join('') + '</div>' +
-                    '<div class="dk-meta">' + (th ? esc(th) : (main.service.med ? 'Doctor / Nurse' : '<span class="dk-pill p-need">No therapist yet</span>')) + (main.resource_id && RES[main.resource_id] ? ' · ' + esc(RES[main.resource_id].name) : '') + '</div>' +
+                    '<div class="dk-meta">' + (th ? esc(th) : (main.service.med ? 'Doctor' : '<span class="dk-pill p-need">No therapist yet</span>')) + (main.resource_id && RES[main.resource_id] ? ' · ' + esc(RES[main.resource_id].name) : '') + '</div>' +
                     '<div class="dk-pills">' + payPill(main) + '</div>' +
                     (waiting.length ? '<div class="dk-sess">' + waiting.map(function (w) {
                         var wdone = w.status === 'completed', inSession = isCheckedInOrDone(w) && !wdone;
@@ -557,7 +557,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
             var list = CAT.filter(function (s) { return !q || (s.name + ' ' + s.cat).toLowerCase().indexOf(q) >= 0; }).slice(0, 12);
             h += '<input class="dk-add-q" id="dkAddQ" type="search" placeholder="Search a service…" autocomplete="off" value="' + esc(A.q || '') + '" aria-label="Search a service">' +
                 '<div class="dk-add-list">' + (list.length ? list.map(function (s) {
-                    return '<div class="dk-add-item"><b>' + esc(s.name) + '</b><small>' + esc(s.cat) + (s.med ? ' · Doctor / Nurse' : '') + '</small><div class="dk-add-durs">' +
+                    return '<div class="dk-add-item"><b>' + esc(s.name) + '</b><small>' + esc(s.cat) + (s.med ? ' · Doctor' : '') + '</small><div class="dk-add-durs">' +
                         s.durs.map(function (d, di) { if (up && d.n > 1) return ''; return '<button type="button" class="dk-add-dur" data-addpick="' + s.id + ',' + di + '">' + (up ? '' : '+ ') + durLabel(d) + ' · ' + pesoS(d.p) + '</button>'; }).join('') + '</div></div>';
                 }).join('') : '<span class="dk-hint">No service matches.</span>') + '</div>' +
                 '<div class="dk-bar"><button type="button" class="dk-btn" id="dkAddCancel">Cancel</button></div></div>';
@@ -574,7 +574,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
         h += '<div class="dk-svch"><span><b>' + esc(s.name) + '</b> <small>' + durLabel(d) + '</small></span><span class="dk-amt">' + peso(d.p) + '</span></div>' +
             (d.n > 1 ? '<p class="dk-hint">Adds ' + d.n + ' sessions; each one is marked done here as it happens.</p>' : '') +
             '<div class="dk-g2">' +
-            (s.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor / Nurse</div></div>'
+            (s.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor</div></div>'
                    : '<div><label class="dk-lbl" for="dkAddTh">Therapist</label>' + therSelect(s.qual, A.th ? +A.th : null, 'id="dkAddTh"', false).replace('<option value="">Choose therapist…</option>', '<option value="">Assign later</option>') + '</div>') +
             (a.people > 1 ? '<div><label class="dk-lbl" for="dkAddPerson">For</label><select id="dkAddPerson">' +
                 Array.apply(null, Array(a.people)).map(function (_, i) { var v = 'Person ' + (i + 1); return '<option' + (A.person === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></div>' : '') +
@@ -687,8 +687,8 @@ $DESK_MODAL = !empty($DESK_MODAL);
         var steps = ['Booked', a.service.med ? 'Ready' : 'Therapist set', 'Checked in', 'Done'].map(function (l, i) { return '<span class="dk-step ' + (i < stepIdx ? 'done' : i === stepIdx ? 'now' : '') + '">' + l + '</span>'; }).join('');
 
         // Main service: therapist per person + room + package sessions
-        // A Doctor / Nurse service has no therapist to pick.
-        var slotsHtml = a.service.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor / Nurse</div></div>' : '';
+        // A Doctor service has no therapist to pick.
+        var slotsHtml = a.service.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor</div></div>' : '';
         for (var n = 1; n <= a.people && !a.service.med; n++) {
             slotsHtml += '<div><label class="dk-lbl">Therapist' + (a.people > 1 ? ' · person ' + n : '') + '</label>' +
                 (locked ? '<div class="dk-hint">' + esc(TH[slotOf(a, n)] ? TH[slotOf(a, n)].name : '—') + '</div>' : therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '"', a.status === 'pending')) + '</div>';
@@ -706,7 +706,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 }
                 return '<div class="dk-srow"><span class="dk-dot ' + sessDot(x.status) + '">' + x.n + '</span><span>Session ' + x.n + '<small>' + esc(label) + '</small></span>' + act + '</div>' +
                     (S.schedFor === x.id ? '<div class="dk-inline"><div class="dk-g2"><div><label class="dk-lbl" for="dkSd">Date &amp; time</label><input id="dkSd" type="datetime-local"></div>' +
-                    (a.service.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor / Nurse</div></div></div>'
+                    (a.service.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor</div></div></div>'
                         : '<div><label class="dk-lbl" for="dkSt">Therapist</label>' + therSelect(a.service.qual, x.therapist_id || slotOf(a, 1), 'id="dkSt"', false) + '</div></div>') +
                     '<div class="dk-bar"><button type="button" class="dk-btn primary" data-ssave="' + x.id + '">Save session</button><button type="button" class="dk-btn" data-sx="1">Cancel</button></div></div>' : '');
             }).join('') + '</div>' + (a.status === 'assigned' ? '<p class="dk-hint">Session 1 is checked in with the booking. Later sessions are scheduled, checked in and completed here.</p>' : '');
@@ -734,7 +734,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 (locked ? '<div class="dk-hint">' + esc(x.slip || '—') + '</div>' : '<input id="dkXSlip' + xi + '" type="text" maxlength="50" placeholder="Aesthetic slip number" value="' + esc(x.slip || '') + '" data-xslip="' + x.id + '">') + '</div>' +
                 '<div><label class="dk-lbl">Slip type</label><span class="dk-slipk aes">Aesthetic slip</span></div></div>') : '';
             return '<div class="dk-svc"><div class="dk-svch"><span><b>' + esc(x.name) + '</b> <small>add-on' + (x.rows.length > 1 ? ' · ' + x.rows.length + ' sessions' : '') + (x.person ? ' · ' + esc(x.person) : '') + '</small></span><span class="dk-amt">' + peso(x.price) + '</span></div>' +
-                (x.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor / Nurse</div></div>' : locked ? '<div class="dk-hint">' + esc(TH[th] ? TH[th].name : '—') + '</div>' : '<div><label class="dk-lbl">Therapist</label>' + therSelect(x.qual, th, 'data-xth="' + xi + '"', a.status === 'pending') + '</div>') +
+                (x.med ? '<div><label class="dk-lbl">Done by</label><div class="dk-hint">Doctor</div></div>' : locked ? '<div class="dk-hint">' + esc(TH[th] ? TH[th].name : '—') + '</div>' : '<div><label class="dk-lbl">Therapist</label>' + therSelect(x.qual, th, 'data-xth="' + xi + '"', a.status === 'pending') + '</div>') +
                 slipHtml +
                 rows +
                 (!locked && !x.rows.some(function (r) { return r.paid || r.status === 'completed'; }) ? '<button type="button" class="dk-btn danger" data-xrm="' + xi + '" style="align-self:flex-start;">Remove add-on</button>' : '') +
@@ -746,7 +746,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
         var others = visitOf(a).filter(function (x) { return x.id !== a.id; });
         var sibHtml = others.length ? '<div class="dk-svc"><div class="dk-svch"><span><b>Also booked for ' + esc(a.name) + '</b></span></div><div class="dk-sess">' + others.map(function (x) {
             var st = x.status === 'completed' ? 'Done' : x.status === 'approved' ? 'In session' : (guestIn(a) ? 'Next' : 'Waiting its turn');
-            var who = therNames(x) || (x.service.med ? 'Doctor / Nurse' : 'No therapist yet');
+            var who = therNames(x) || (x.service.med ? 'Doctor' : 'No therapist yet');
             return '<div class="dk-srow" data-sib="' + x.id + '" tabindex="0" style="cursor:pointer;"><span class="dk-dot' + (x.status === 'completed' ? ' done' : x.status === 'approved' ? ' in' : '') + '">' + (x.status === 'completed' ? '✓' : x.status === 'approved' ? '●' : '') + '</span>' +
                 '<span>' + esc(x.service.name) + ' · ' + x.service.mins + 'm — ' + peso(x.service.price) + '<small>' + tm(x.when) + ' · ' + esc(who) + (x.resource_id && RES[x.resource_id] ? ' · ' + esc(RES[x.resource_id].name) : '') + ' · ' + st + '</small></span>' +
                 '<span class="dk-hint">' + (x.bill.paid && x.bill.due <= 0 ? 'Paid' : 'Open') + ' ›</span></div>';

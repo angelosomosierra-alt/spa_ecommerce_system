@@ -268,7 +268,7 @@
     function canDo(t, it) { return t.on && it.svc.qual.indexOf(t.id) >= 0; }
     function thFree(id, t, d, busy) { return !busy.some(function (b) { return b.t.indexOf(id) >= 0 && ov(t, d, b.s, b.d); }); }
     function roomFree(id, t, d, busy) { return !busy.some(function (b) { return b.r === id && ov(t, d, b.s, b.d); }); }
-    // MED: a Doctor / Nurse service has no therapist -- it only needs a room.
+    // MED: a Doctor service has no therapist -- it only needs a room.
     var MED = -1, LATER = -2; // LATER: booked now, therapist chosen in Appointments
     function pickTh(it, t, d, busy, rot, prefer) {
         if (it.svc.med) return MED;
@@ -520,7 +520,7 @@
                     '<span><button class="bn-ib" type="button" title="Move up" data-mv="' + gi + ',' + idx + ',-1">↑</button><button class="bn-ib" type="button" title="Move down" data-mv="' + gi + ',' + idx + ',1">↓</button><button class="bn-ib" type="button" title="Remove" data-del="' + gi + ',' + idx + '">✕</button></span>' +
                     '<span class="bn-assign">' +
                         (it.svc.med
-                            ? '<span class="bn-pick"><button class="bn-pk" type="button" disabled title="Done by a doctor or nurse — no therapist needed"><span class="l">Done by</span>Doctor / Nurse</button></span>'
+                            ? '<span class="bn-pick"><button class="bn-pk" type="button" disabled title="Done by a doctor — no therapist needed"><span class="l">Done by</span>Doctor</button></span>'
                             : '<span class="bn-pick"><button class="bn-pk' + (it.lockT ? ' locked' : '') + '" type="button" data-open="t' + it.key + '"><span class="l">Therapist</span>' + (th ? esc(th.name) + (it.svc.qual.indexOf(L.t) < 0 ? ' <span class="none">(not trained)</span>' : '') : (L.t === LATER ? '<span class="none">Assign later</span>' : '<span class="none">none free</span>')) + (it.lockT ? ' <?php echo spa_icon("lock"); ?>' : '') + '</button>' + (S.open === 't' + it.key ? thMenu(it, L) : '') + '</span>') +
                         '<span class="bn-pick"><button class="bn-pk' + (it.lockR ? ' locked' : '') + '" type="button" data-open="r' + it.key + '"><span class="l">Room</span>' + (rm ? esc(rm.name) : '<span class="none">none free</span>') + (it.lockR ? ' <?php echo spa_icon("lock"); ?>' : '') + '</button>' + (S.open === 'r' + it.key ? roomMenu(it, L) : '') + '</span>' +
                         (!it.lockT && !it.lockR && (th || it.svc.med) && rm ? '<span class="bn-auto">AUTO</span>' : '') +

@@ -942,8 +942,8 @@ function pkg_prepaid_later_sessions(array $a, string $day): float {
 }
 
 // ─── DOCTOR / NURSE SERVICES ─────────────────────────────────────────────────
-// A service ticked "Doctor / Nurse service" in Services is performed by a
-// doctor or nurse who sets their own fee; accounting pays them outside this
+// A service ticked "Doctor service" in Services is performed by a
+// doctor who sets their own fee; accounting pays them outside this
 // system. Such a service never stores therapist commission (₱0 everywhere),
 // and the Daily Report leaves its commission columns blank so Net Sales is
 // the full amount charged.

@@ -385,7 +385,7 @@ function send_approval_email($conn, $appt_id) {
 //    the flash is consumed below.
 // Service catalogue for the desk's "Add service" picker: the same list Book
 // Now uses (duration options incl. multi-session, qualified therapists,
-// Doctor / Nurse flag). Adding still goes through add_extra_service.
+// Doctor flag). Adding still goes through add_extra_service.
 if (($_GET['ajax'] ?? '') === 'desk_catalog') {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['services' => book_now_data($conn)['services']]);
@@ -691,7 +691,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_e
         $es_new_id = 0;
         $es_duration_id_param = $es_duration_id > 0 ? $es_duration_id : null;
         $es_split_charged = round($es_charged / $es_session_count, 2);
-        if (service_is_medical($conn, $es_service_id)) $es_commission = 0.0; // doctor/nurse: paid by accounting
+        if (service_is_medical($conn, $es_service_id)) $es_commission = 0.0; // doctor: paid by accounting
         $es_split_comm    = round($es_commission / $es_session_count, 2);
         $es_group_id = null;
         for ($es_sess_n = 1; $es_sess_n <= $es_session_count; $es_sess_n++) {
@@ -1315,7 +1315,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             $assigned_count = (int)$chk->get_result()->fetch_assoc()['covered']; $chk->close();
 
             $people_needed = (int)($appt['people_count'] ?? 1);
-            // Doctor / Nurse service: nobody from the therapist list is assigned.
+            // Doctor service: nobody from the therapist list is assigned.
             if (service_is_medical($conn, (int)$appt['service_id'])) $assigned_count = max($assigned_count, $people_needed);
 
             if ($assigned_count === 0) {
@@ -1955,7 +1955,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     }
                 }
 
-                if ($svc_id && service_is_medical($conn, (int)$svc_id)) $commission_amt = 0.00; // doctor/nurse: paid by accounting
+                if ($svc_id && service_is_medical($conn, (int)$svc_id)) $commission_amt = 0.00; // doctor: paid by accounting
                 // Write commission back to appointment_therapists
                 $cu = $conn->prepare("UPDATE appointment_therapists SET commission=? WHERE id=?");
                 $cu->bind_param("di", $commission_amt, $dt['id']); $cu->execute(); $cu->close();
@@ -2884,7 +2884,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
     } elseif (empty($cs_row['session_count']) || (int)$cs_row['session_count'] <= 1) {
         $message = "This appointment is not linked to a session-count package."; $message_type = "danger";
     } elseif (empty($cs_row['therapist_id']) && !service_is_medical($conn, (int)$cs_row['service_id'])) {
-        // (A Doctor / Nurse service has no therapist and no commission.)
+        // (A Doctor service has no therapist and no commission.)
         $message = "Assign a specific therapist to Session {$cs_row['session_number']} before completing it — commission can't be calculated otherwise."; $message_type = "danger";
     } else {
         $session_count_total = (int)$cs_row['session_count'];
@@ -2913,7 +2913,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
             }
         }
 
-        if (service_is_medical($conn, (int)$cs_row['service_id'])) $commission_amt = 0.00; // doctor/nurse: paid by accounting
+        if (service_is_medical($conn, (int)$cs_row['service_id'])) $commission_amt = 0.00; // doctor: paid by accounting
 
         $conn->begin_transaction();
         try {

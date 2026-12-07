@@ -338,7 +338,7 @@ function render_appt_day_list_html(mysqli $conn, string $date_str): string {
             <div style="flex:1;min-width:0;">
                 <div style="font-size:0.82rem;font-weight:600;color:var(--brown);"><?php echo htmlspecialchars($a['full_name']); ?></div>
                 <div style="font-size:0.72rem;color:var(--gray);"><?php echo htmlspecialchars($a['service_name']); ?></div>
-                <div style="font-size:0.68rem;color:var(--gray);"><?php echo htmlspecialchars($a['therapist_names'] ?: (!empty($a['is_medical']) ? 'Doctor / Nurse' : 'Unassigned')); ?></div>
+                <div style="font-size:0.68rem;color:var(--gray);"><?php echo htmlspecialchars($a['therapist_names'] ?: (!empty($a['is_medical']) ? 'Doctor' : 'Unassigned')); ?></div>
             </div>
             <span class="badge badge-<?php echo $a['status']; ?>"><?php echo ucfirst($a['status']); ?></span>
         </div>
@@ -593,7 +593,7 @@ if (($_GET['ajax'] ?? '') === 'quick_book_submit' && $_SERVER['REQUEST_METHOD'] 
         echo json_encode(['ok' => false, 'message' => 'Please choose a valid date and time.']); exit;
     }
     if ($service_id <= 0) { echo json_encode(['ok' => false, 'message' => 'Please choose a service.']); exit; }
-    // Doctor / Nurse service: no therapist (see service_is_medical()).
+    // Doctor service: no therapist (see service_is_medical()).
     if (service_is_medical($conn, $service_id)) $therapist_id = 0;
     elseif ($therapist_id <= 0) { echo json_encode(['ok' => false, 'message' => 'Please choose a therapist.']); exit; }
     if ($resource_id <= 0) { echo json_encode(['ok' => false, 'message' => 'Please choose a room, chair, or head spa.']); exit; }
@@ -745,7 +745,7 @@ if (($_GET['ajax'] ?? '') === 'quick_book_submit' && $_SERVER['REQUEST_METHOD'] 
             }
         }
 
-        if ($therapist_id > 0) { // Doctor / Nurse service: no therapist row, no commission
+        if ($therapist_id > 0) { // Doctor service: no therapist row, no commission
             $stmt = $conn->prepare("INSERT INTO appointment_therapists (appointment_id, therapist_id, commission, people_handled, notes) VALUES (?, ?, ?, 1, '')");
             $stmt->bind_param("iid", $appointment_id, $therapist_id, $commission);
             $stmt->execute();
@@ -1234,9 +1234,9 @@ function qbLoadPickers() {
         .then(function (r) { return r.json(); })
         .then(function (data) {
             var thSel = document.getElementById('qbTherapist');
-            // A Doctor / Nurse service has no therapist to pick.
+            // A Doctor service has no therapist to pick.
             thSel.disabled = !!data.med;
-            thSel.innerHTML = data.med ? '<option value="0">Doctor / Nurse (no therapist needed)</option>' :
+            thSel.innerHTML = data.med ? '<option value="0">Doctor (no therapist needed)</option>' :
                 '<option value="">Select therapist&hellip;</option>' + data.therapists.map(function (t) {
                 return '<option value="' + t.id + '">' + t.full_name + (t.on_duty == 1 ? ' (on duty)' : '') + '</option>';
             }).join('');

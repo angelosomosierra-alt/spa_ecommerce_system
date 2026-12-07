@@ -696,7 +696,7 @@ if (!empty($all_therapists)) {
     }
 }
 
-// Commission matrix data -- Doctor / Nurse services are left out: their
+// Commission matrix data -- Doctor services are left out: their
 // commission is handled by accounting, never by a rate here.
 service_is_medical($conn, 1); // makes sure services.is_medical exists
 $commission_services = $conn->query("

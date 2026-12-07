@@ -387,7 +387,7 @@ function book_now_save(mysqli $conn, array $guests, ?string $date = null, array 
             }
             $start_dt = $day . ' ' . sprintf('%02d:%02d:00', intdiv($start, 60), $start % 60);
 
-            // Doctor / Nurse service: no therapist at all (see service_is_medical()).
+            // Doctor service: no therapist at all (see service_is_medical()).
             $is_med = service_is_medical($conn, $service_id);
             $later  = !$is_med && $therapist_id <= 0; // booked now, therapist chosen in Appointments
             if ($is_med || $later) {
@@ -552,7 +552,7 @@ function book_now_save(mysqli $conn, array $guests, ?string $date = null, array 
                     $commission = round($base * (float)$cm_row['commission_percent'] / 100, 2);
                 }
             }
-            // Doctor / Nurse service: no therapist row and no commission.
+            // Doctor service: no therapist row and no commission.
             if ($L['therapist_id'] > 0 && !service_is_medical($conn, $L['service_id'])) {
                 $stmt = $conn->prepare("INSERT INTO appointment_therapists (appointment_id, therapist_id, commission, people_handled, notes) VALUES (?, ?, ?, 1, '')");
                 $stmt->bind_param("iid", $appointment_id, $L['therapist_id'], $commission);
