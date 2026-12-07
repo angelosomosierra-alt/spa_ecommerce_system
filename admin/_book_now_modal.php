@@ -36,13 +36,6 @@
                 <div class="bn-guests" id="bnGuests"></div>
                 <div class="bn-body">
                     <div class="bn-col">
-                        <div class="bn-tabs2"><button type="button" data-mode="new" class="on">New services</button><button type="button" data-mode="pkg">Continue a package</button></div>
-                        <p class="bn-ct">Add <span id="bnAddWhat">services</span> to <span id="bnAddTo">Guest 1</span></p>
-                        <input type="text" id="bnQ" class="bn-input" placeholder="Search services&hellip;" autocomplete="off" aria-label="Search services">
-                        <div class="bn-svcs" id="bnSvcs"></div>
-                        <p class="bn-hint">Tap a duration to add it to the selected guest. <b>+ All guests</b> adds it to everyone in one tap.</p>
-                    </div>
-                    <div class="bn-col">
                         <p class="bn-ct">Plan &middot; therapist, room and time are assigned automatically</p>
                         <div class="bn-opts">
                             <label><input type="checkbox" id="bnOptSame" checked> Keep the same therapist for a guest's next service</label>
@@ -50,6 +43,13 @@
                         </div>
                         <div id="bnSaved"></div>
                         <div id="bnPlan" class="bn-plan"></div>
+                    </div>
+                    <div class="bn-col">
+                        <div class="bn-tabs2"><button type="button" data-mode="new" class="on">New services</button><button type="button" data-mode="pkg">Continue a package</button></div>
+                        <p class="bn-ct">Add <span id="bnAddWhat">services</span> to <span id="bnAddTo">Guest 1</span></p>
+                        <input type="text" id="bnQ" class="bn-input" placeholder="Search services&hellip;" autocomplete="off" aria-label="Search services">
+                        <div class="bn-svcs" id="bnSvcs"></div>
+                        <p class="bn-hint">Tap a duration to add it to the selected guest. <b>+ All guests</b> adds it to everyone in one tap.</p>
                     </div>
                     <div class="bn-col">
                         <p class="bn-ct">Estimated total</p>
@@ -109,7 +109,7 @@
 .bn-addg { border:1px dashed var(--gold); background:none; border-radius:10px; padding:0.45rem 0.8rem; font-weight:700; cursor:pointer; color:var(--brown-md); font-size:0.82rem; }
 .bn-kbd { font-size:0.64rem; border:1px solid var(--border2); border-bottom-width:2px; border-radius:4px; padding:0 4px; color:var(--gray); font-weight:700; }
 
-.bn-body { display:grid; grid-template-columns:300px 1fr 290px; }
+.bn-body { display:grid; grid-template-columns:2fr 3fr 290px; }
 .bn-col { padding:0.9rem 1rem; display:flex; flex-direction:column; gap:0.65rem; min-width:0; border-right:1px solid var(--border); }
 .bn-col:last-child { border-right:0; }
 @media (max-width:1100px) { .bn-body { grid-template-columns:1fr 1fr; } .bn-col:last-child { grid-column:1 / -1; border-top:1px solid var(--border); } .bn-col:nth-child(2) { border-right:0; } }
