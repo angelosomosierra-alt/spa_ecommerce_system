@@ -182,6 +182,8 @@ require_once defined('HOME_ACCOUNT_AREA') ? __DIR__ . '/user/header.php' : __DIR
     var SVC   = <?php echo json_encode($items, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
     var REQ_CAT  = <?php echo (int)$requested_category; ?>;
     var REQ_ITEM = <?php echo json_encode($requested_item, JSON_HEX_TAG); ?>;
+    var IS_LOGGED_IN   = <?php echo is_logged_in() ? 'true' : 'false'; ?>;
+    var CONTACT_PHONE  = <?php echo json_encode('+639853359998'); ?>;
     var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     var byId = {}; SVC.forEach(function (s) { byId[s.id] = s; });
     var catName = {}; CATS.forEach(function (c) { catName[c.id] = c.name; });
@@ -329,15 +331,29 @@ require_once defined('HOME_ACCOUNT_AREA') ? __DIR__ . '/user/header.php' : __DIR
     }
     function openSvc(s) {
         if (s.med) {
-            // Doctor/nurse-administered service: no fixed price, no self-book --
-            // a consultation decides the real amount and schedule.
+            // Doctor-administered service: no fixed price, no self-book -- a
+            // consultation decides the real amount and schedule. Offer both a
+            // call (always works) and the built-in chat (logged-in customers
+            // only, since a chat thread is keyed on customer_id).
+            var phoneDigits = CONTACT_PHONE.replace(/[^\d+]/g, '');
+            var msgAction = IS_LOGGED_IN
+                ? '<button type="button" class="sv-book" id="svMsgUs">Message us</button>'
+                : '<a href="<?php echo BASE_URL; ?>user/auth.php" class="sv-book">Log in to message us</a>';
             openSheet('<div class="sv-hero">' + (s.img ? '<img src="' + esc(s.img) + '" alt="' + esc(s.name) + '" onerror="this.remove()">' : '') +
                 '<button type="button" class="sv-x" aria-label="Close">✕</button></div>' +
                 '<div class="sv-in"><span class="sv-cat">' + esc(catName[s.cat] || '') + '</span><h2 id="svShTitle">' + esc(s.name) + '</h2>' +
                 (s.desc ? '<p>' + esc(s.desc) + '</p>' : '') +
-                '<span class="sv-note">Nag-iiba ang presyo nito depende sa assessment ng doktor. Makipag-ugnayan sa amin para sa konsultasyon at schedule.</span></div>' +
-                '<div class="sv-foot"><div class="sv-tot"><small>Presyo</small><b>Konsultasyon</b></div>' +
-                '<a href="<?php echo BASE_URL; ?>index.php#contact" class="sv-book">Contact us for consultation</a></div>');
+                '<span class="sv-note">Nag-iiba ang presyo nito depende sa assessment ng doktor. Tawagan kami o mag-message para sa konsultasyon at schedule.</span></div>' +
+                '<div class="sv-foot" style="flex-direction:column;align-items:stretch;gap:0.6rem;">' +
+                '<div class="sv-tot" style="margin-bottom:0.2rem;"><small>Presyo</small><b>Konsultasyon</b></div>' +
+                msgAction +
+                '<a href="tel:' + esc(phoneDigits) + '" class="sv-book" style="background:transparent;border:1.5px solid currentColor;">Call us · ' + esc(CONTACT_PHONE) + '</a>' +
+                '</div>');
+            var msgBtn = document.getElementById('svMsgUs');
+            if (msgBtn) msgBtn.addEventListener('click', function () {
+                closeSheet();
+                if (window.openChatDrawer) window.openChatDrawer();
+            });
             return;
         }
         var opts = s.opts.map(function (o) { return optBtn(o, mins(o.m) || 'Price', ''); }).join('');
