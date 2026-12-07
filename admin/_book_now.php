@@ -374,6 +374,14 @@ function book_now_save(mysqli $conn, array $guests, ?string $date = null, array 
                 $price   = (float)$svc['price'];
             }
 
+            // Doctor/nurse-administered service (BOTOX, Fillers, HIFU, etc.) --
+            // no fixed catalog price. Booked at ₱0 for now; the admin sets the
+            // real total from the Appointments desk (Doctor's price field) once
+            // the doctor has actually assessed/treated the patient.
+            if ($kind !== 'session' && $kind !== 'followup' && service_is_medical($conn, $service_id)) {
+                $price = 0.0;
+            }
+
             if ($start < ($is_today ? $now_min - 10 : 0) || $start + $minutes > 24 * 60) {
                 return ['ok' => false, 'message' => "{$svc['name']} for $gname: that start time has passed or runs past closing. Reopen Book Now to re-plan."];
             }

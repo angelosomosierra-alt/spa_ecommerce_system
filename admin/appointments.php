@@ -1269,10 +1269,10 @@ function advance_extra_sessions(mysqli $conn, int $appt_id, int $actor_id, strin
 // ═══════════════════════════════════════════════════════════════════════════
 // ACTIONS — approve / decline / complete
 // ═══════════════════════════════════════════════════════════════════════════
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['approve','decline','checkin_appointment','complete','save_per_person_inline','revert_complete','assign_extra_therapist','assign_person_slot','remove_person_slot','approve_pending','remove_extra_service','complete_extra_session'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['approve','decline','checkin_appointment','complete','save_per_person_inline','revert_complete','assign_extra_therapist','assign_person_slot','remove_person_slot','approve_pending','remove_extra_service','complete_extra_session','set_doctor_price'])) {
     // AJAX actions return JSON — use the bool variant so a failed token
     // sends a parseable JSON error instead of die(plain-text).
-    $_ajax_actions = ['assign_person_slot', 'remove_person_slot', 'assign_extra_therapist', 'approve_pending', 'remove_extra_service', 'complete_extra_session'];
+    $_ajax_actions = ['assign_person_slot', 'remove_person_slot', 'assign_extra_therapist', 'approve_pending', 'remove_extra_service', 'complete_extra_session', 'set_doctor_price'];
     if (in_array($_POST['action'] ?? '', $_ajax_actions)) {
         if (!verify_csrf_token_ajax()) {
             header('Content-Type: application/json');
@@ -2248,6 +2248,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 echo json_encode(['success' => true]);
                 exit();
             }
+
+        } elseif ($action === 'set_doctor_price') {
+            // Doctor/nurse-administered services (BOTOX, Fillers, HIFU, etc. --
+            // flagged is_medical) have no fixed catalog price; the real amount
+            // is only known once the doctor has actually assessed/treated the
+            // patient. This sets that real total directly on the order, so the
+            // existing Complete/discount/payment logic downstream just reads it
+            // from orders.total_amount exactly as if it had been the original
+            // booked price -- no changes needed there.
+            header('Content-Type: application/json');
+            if (!service_is_medical($conn, (int)$appt['service_id'])) {
+                echo json_encode(['success' => false, 'message' => 'This service has a fixed price -- nothing to set.']); exit();
+            }
+            if (in_array($appt['status'], ['completed', 'cancelled', 'declined'], true)) {
+                echo json_encode(['success' => false, 'message' => 'This appointment is already closed.']); exit();
+            }
+            $dp_price = $_POST['doctor_price'] ?? '';
+            if (!is_numeric($dp_price) || floatval($dp_price) < 0) {
+                echo json_encode(['success' => false, 'message' => 'Enter a valid amount.']); exit();
+            }
+            $dp_total  = round(floatval($dp_price), 2);
+            $dp_people = max(1, (int)($appt['people_count'] ?? 1));
+            $dp_per_person = round($dp_total / $dp_people, 2);
+
+            if (empty($appt['order_item_id'])) {
+                echo json_encode(['success' => false, 'message' => 'No linked order for this appointment.']); exit();
+            }
+            $dp_oi = $conn->prepare("SELECT o.id AS order_id, o.payment_status FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.id = ? LIMIT 1");
+            $dp_oi->bind_param("i", $appt['order_item_id']); $dp_oi->execute();
+            $dp_order = $dp_oi->get_result()->fetch_assoc(); $dp_oi->close();
+            if (!$dp_order) {
+                echo json_encode(['success' => false, 'message' => 'No linked order found.']); exit();
+            }
+            if ($dp_order['payment_status'] === 'paid') {
+                echo json_encode(['success' => false, 'message' => 'Already paid -- the price can no longer be changed here.']); exit();
+            }
+
+            $conn->begin_transaction();
+            try {
+                $u1 = $conn->prepare("UPDATE appointments SET charged_price = ? WHERE id = ?");
+                $u1->bind_param("di", $dp_total, $appt_id); $u1->execute(); $u1->close();
+
+                $u2 = $conn->prepare("UPDATE order_items SET price = ?, subtotal = ? WHERE id = ?");
+                $u2->bind_param("ddi", $dp_per_person, $dp_total, $appt['order_item_id']); $u2->execute(); $u2->close();
+
+                $u3 = $conn->prepare("UPDATE orders SET total_amount = ? WHERE id = ?");
+                $u3->bind_param("di", $dp_total, $dp_order['order_id']); $u3->execute(); $u3->close();
+
+                $conn->commit();
+            } catch (\Throwable $e) {
+                $conn->rollback();
+                echo json_encode(['success' => false, 'message' => 'Could not save -- please try again.']); exit();
+            }
+
+            log_activity($conn, 'doctor_price_set', "Set doctor's price for appointment #{$appt_id} ({$appt['service_name']}): ₱" . number_format($dp_total, 2), 'appointment', $appt_id);
+            echo json_encode(['success' => true]);
+            exit();
 
         } elseif ($action === 'remove_extra_service') {
             $rm_extra_id = intval($_POST['extra_id'] ?? 0);

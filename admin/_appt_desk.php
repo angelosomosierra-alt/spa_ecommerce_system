@@ -713,6 +713,9 @@ $DESK_MODAL = !empty($DESK_MODAL);
         }
         var mainHtml = '<div class="dk-svc"><div class="dk-svch"><span><b>' + esc(a.service.name) + '</b> <small>' + a.service.mins + ' min' + (isPkg(a) ? ' · ' + a.sessions.length + '-session package' : '') + '</small>' +
                 (a.upgraded_from ? '<br><small class="dk-hint">Upgraded from ' + esc(a.upgraded_from) + '</small>' : '') + '</span><span class="dk-amt">' + peso(a.service.price) + '</span></div>' +
+            (a.service.med && !locked ? '<div class="dk-g2"><div><label class="dk-lbl" for="dkDocPrice">Doctor\'s price (total for this visit)</label><input id="dkDocPrice" type="number" min="0" step="0.01" placeholder="₱0.00" value="' + (a.service.price > 0 ? a.service.price : '') + '"></div>' +
+                '<div style="align-self:flex-end;"><button type="button" class="dk-btn primary" id="dkDocPriceSave">Save price</button></div></div>' +
+                (a.service.price <= 0 ? '<p class="dk-hint">Walang fixed price ang serbisyong ito -- ilagay ang totoong presyo mula sa doktor.</p>' : '') : '') +
             (canAdd(a) && !isPkg(a) && !S.add ? '<button type="button" class="dk-btn" id="dkUpOpen" style="align-self:flex-start;">Upgrade service</button>' : '') +
             '<div class="dk-g2">' + slotsHtml + '<div><label class="dk-lbl" for="dkRoom">Room</label>' + (locked ? '<div class="dk-hint">' + esc(RES[a.resource_id] ? RES[a.resource_id].name : '—') + '</div>' : roomSelect(a)) + '</div></div>' +
             ('<div class="dk-g2"><div><label class="dk-lbl" for="dkSlip">' + (a.slip_aes ? 'Aesthetic slip #' : 'Slip #') + '</label>' + (locked ? '<div class="dk-hint">' + esc(a.slip || '—') + '</div>' : '<input id="dkSlip" type="text" maxlength="50" placeholder="' + (a.slip_aes ? 'Aesthetic slip number' : 'Service slip number') + '" value="' + esc(a.slip || '') + '">') + '</div>' +
@@ -917,6 +920,12 @@ $DESK_MODAL = !empty($DESK_MODAL);
             var rows = a.addons[+s.dataset.xth].rows, chain = Promise.resolve();
             rows.forEach(function (r) { chain = chain.then(function () { return post('assign_extra_therapist', a.id, { aes_id: r.id, therapist_id: s.value }, true); }); });
         }; });
+        var docPriceBtn = $('dkDocPriceSave');
+        if (docPriceBtn) docPriceBtn.onclick = function () {
+            var val = ($('dkDocPrice') || {}).value;
+            if (val === '' || isNaN(val) || parseFloat(val) < 0) return err('Enter a valid amount.');
+            post('set_doctor_price', a.id, { doctor_price: val }, true, false, 'Price saved');
+        };
         var room = $('dkRoom'); if (room) room.onchange = function () { if (room.value) post('set_resource', a.id, { resource_id: room.value }); };
         var slip = $('dkSlip'); if (slip) slip.onchange = function () { post('set_slip', a.id, { slip_number: slip.value.trim() }); };
         W.querySelectorAll('[data-xslip]').forEach(function (inp) { inp.onchange = function () { post('set_extra_slip', a.id, { extra_id: inp.dataset.xslip, slip_number: inp.value.trim() }); }; });
