@@ -151,6 +151,10 @@
 .bn-pk .none { color:var(--red); }
 .bn-auto { font-size:0.62rem; font-weight:800; color:var(--green); letter-spacing:0.04em; }
 .bn-wait { font-size:0.7rem; font-weight:700; color:var(--amber); background:var(--amber-dim); border-radius:6px; padding:2px 7px; }
+.bn-pkgth { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.3rem; padding-top:0.4rem; border-top:1px dashed var(--border2); }
+.bn-pkgth-row { display:flex; flex-direction:column; gap:2px; font-size:0.72rem; }
+.bn-pkgth-row small { color:var(--gray); font-weight:700; }
+.bn-pkgth-row select { font:inherit; font-size:0.74rem; border:1px solid var(--border2); border-radius:6px; padding:0.2rem 0.4rem; background:#fff; color:var(--brown); }
 .bn-menu-div { font-size:0.66rem; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--gray); padding:0.45rem 0.6rem 0.2rem; border-top:1px solid var(--border2); margin-top:0.2rem; }
 .bn-menu { position:absolute; top:calc(100% + 4px); left:0; z-index:20; background:#fff; border:1px solid var(--border2); border-radius:9px; box-shadow:var(--shadow-lg); min-width:230px; max-height:300px; overflow-y:auto; padding:4px; display:flex; flex-direction:column; }
 .bn-menu button { display:flex; justify-content:space-between; gap:0.6rem; text-align:left; border:0; background:none; padding:0.45rem 0.55rem; border-radius:6px; cursor:pointer; font-size:0.78rem; color:var(--brown); }
@@ -425,7 +429,7 @@
             b.onclick = function () {
                 var s = SVC[+b.dataset.s], d = s.durs[+b.dataset.d];
                 (b.dataset.all ? S.guests : [S.guests[S.active]]).forEach(function (g) {
-                    g.items.push({ key: uid++, svc: s, dur: d, lockT: null, lockR: null });
+                    g.items.push({ key: uid++, svc: s, dur: d, lockT: null, lockR: null, pkgTherapists: {} });
                 });
                 renderAll();
             };
@@ -505,6 +509,21 @@
                 return '<button type="button" data-pr="' + it.key + ',' + r.id + '"><span>' + esc(r.name) + '</span><span class="s ' + (free ? 'free' : 'busy') + '">' + (free ? 'Free' : 'Taken then') + '</span></button>';
             }).join('') : '<button type="button" disabled><span>No active ' + it.svc.res.replace('_', ' ') + ' set up</span></button>') + '</div>';
     }
+    // Multi-component package (service_package_components), NOT the same as a
+    // multi-session package (it.dur.n > 1) -- lets the receptionist pick a
+    // different therapist per component right at booking time, instead of
+    // only later from the Appointments desk.
+    function pkgTherHtml(it) {
+        if (it.svc.med || !it.svc.components || it.svc.components.length < 2) return '';
+        return '<div class="bn-pkgth">' + it.svc.components.map(function (c) {
+            var val = it.pkgTherapists[c.service_id] || '';
+            var opts = D.therapists.filter(function (t) { return c.qual.indexOf(t.id) >= 0; });
+            return '<span class="bn-pkgth-row"><small>' + esc(c.name) + '</small><select data-pkgth="' + it.key + ',' + c.service_id + '">' +
+                '<option value="">Same as main therapist</option>' +
+                opts.map(function (t) { return '<option value="' + t.id + '"' + (val === t.id ? ' selected' : '') + '>' + esc(t.name) + (t.on ? '' : ' (off duty)') + '</option>'; }).join('') +
+                '</select></span>';
+        }).join('') + '</div>';
+    }
     function renderPlan() {
         $('bnSaved').innerHTML = SAVED > 0 ? '<div class="bn-saved">Reordered services to cut waiting by ' + SAVED + ' min.</div>' : '';
         $('bnPlan').innerHTML = S.guests.map(function (g, gi) {
@@ -526,7 +545,7 @@
                         (!it.lockT && !it.lockR && (th || it.svc.med) && rm ? '<span class="bn-auto">AUTO</span>' : '') +
                         (L.t === LATER && L.auto ? '<span class="bn-wait">No trained therapist free · assign later</span>' : '') +
                         (L.waited > 0 ? '<span class="bn-wait">⚠ waits ' + L.waited + ' min</span>' : '') +
-                    '</span></div>';
+                    '</span></div>' + pkgTherHtml(it);
             }).join('') : '<div class="bn-empty">No services yet. Pick from the list on the left.</div>';
             return '<div class="bn-gcard' + (gi === S.active ? ' on' : '') + '" style="--gc:' + GC[gi % 4] + '" data-g="' + gi + '">' +
                 '<div class="bn-gch"><b>' + esc(gname(g, gi)) + '</b><span>' + (last ? 'Done by ' + fmt(last.s + last.item.dur.m) : '') + '</span></div>' + body + '</div>';
@@ -549,6 +568,12 @@
         });
         P.querySelectorAll('[data-pt]').forEach(function (b) { b.onclick = function () { var a = b.dataset.pt.split(','); findItem(+a[0]).lockT = a[1] === 'auto' ? null : (a[1] === 'later' ? 'later' : +a[1]); S.open = null; renderAll(); }; });
         P.querySelectorAll('[data-pr]').forEach(function (b) { b.onclick = function () { var a = b.dataset.pr.split(','); findItem(+a[0]).lockR = a[1] === 'auto' ? null : +a[1]; S.open = null; renderAll(); }; });
+        P.querySelectorAll('[data-pkgth]').forEach(function (s) {
+            s.onchange = function () {
+                var a = s.dataset.pkgth.split(','), it = findItem(+a[0]), compId = +a[1];
+                if (s.value) it.pkgTherapists[compId] = +s.value; else delete it.pkgTherapists[compId];
+            };
+        });
     }
     document.addEventListener('click', function (e) {
         if (S && S.open && !e.target.closest('.bn-pick')) { S.open = null; renderPlan(); }
@@ -650,7 +675,8 @@
                 items: (PLAN.lines[gi] || []).map(function (L) {
                     return { service_id: L.item.svc.id, duration_id: L.item.dur.id, therapist_id: L.t > 0 ? L.t : 0, resource_id: L.r, start: L.s,
                              override: L.t > 0 && L.item.svc.qual.indexOf(L.t) < 0,
-                             kind: L.item.pkg ? L.item.pkg.kind : 'new', ref_id: L.item.pkg ? L.item.pkg.id : 0 };
+                             kind: L.item.pkg ? L.item.pkg.kind : 'new', ref_id: L.item.pkg ? L.item.pkg.id : 0,
+                             pkg_therapists: L.item.pkgTherapists || {} };
                 })
             };
         });

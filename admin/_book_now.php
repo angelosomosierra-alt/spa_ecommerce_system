@@ -136,6 +136,15 @@ function book_now_data(mysqli $conn, ?string $date = null): array {
             'qual' => get_booking_qualified_therapist_ids($conn, $sid),
             'med'  => service_is_medical($conn, $sid),
             'aes'  => service_uses_aesthetic_slip($s['category_name'], $s['name']),
+            // Multi-component package (service_package_components) -- NOT the
+            // same as a multi-session package ('durs' above). Lets the
+            // receptionist pick a different therapist per component right at
+            // booking time instead of only later from the Appointments desk.
+            'components' => array_map(fn($c) => [
+                'service_id' => (int)$c['component_service_id'],
+                'name' => $c['name'],
+                'qual' => get_booking_qualified_therapist_ids($conn, (int)$c['component_service_id']),
+            ], get_package_components($conn, $sid)),
         ];
     }
 
@@ -405,6 +414,30 @@ function book_now_save(mysqli $conn, array $guests, ?string $date = null, array 
                 if (!$th) return ['ok' => false, 'message' => "The therapist picked for $gname's {$svc['name']} is not on duty."];
             }
 
+            // Multi-component package (service_package_components) -- picking
+            // a different therapist per component right here, instead of only
+            // later from the Appointments desk. {component_service_id: therapist_id};
+            // entries matching the main therapist, or not a real component of
+            // this package, are ignored (nothing to override).
+            $pkg_therapists = [];
+            if (!$is_med && !empty($it['pkg_therapists']) && is_array($it['pkg_therapists'])) {
+                $pkg_valid_ids = array_map(fn($c) => (int)$c['component_service_id'], get_package_components($conn, $service_id));
+                foreach ($it['pkg_therapists'] as $comp_sid_raw => $comp_tid_raw) {
+                    $comp_sid = (int)$comp_sid_raw; $comp_tid = (int)$comp_tid_raw;
+                    if ($comp_tid <= 0 || $comp_tid === $therapist_id || !in_array($comp_sid, $pkg_valid_ids, true)) continue;
+                    if (!$override && !in_array($comp_tid, get_booking_qualified_therapist_ids($conn, $comp_sid), true)) {
+                        return ['ok' => false, 'message' => "A therapist picked for one part of $gname's {$svc['name']} isn't trained for it."];
+                    }
+                    $ctd = $conn->prepare($is_today
+                        ? "SELECT t.full_name FROM therapists t JOIN therapist_attendance ta ON ta.therapist_id = t.id AND ta.duty_date = CURDATE() WHERE t.id = ? AND (ta.time_out IS NULL OR ta.time_out = '')"
+                        : "SELECT t.full_name FROM therapists t WHERE t.id = ?");
+                    $ctd->bind_param("i", $comp_tid); $ctd->execute();
+                    if (!$ctd->get_result()->fetch_assoc()) { $ctd->close(); return ['ok' => false, 'message' => "A therapist picked for one part of $gname's {$svc['name']} is not on duty."]; }
+                    $ctd->close();
+                    $pkg_therapists[$comp_sid] = $comp_tid;
+                }
+            }
+
             $rs = $conn->prepare("SELECT name FROM service_resources WHERE id = ? AND is_active = 1");
             $rs->bind_param("i", $resource_id); $rs->execute();
             $room = $rs->get_result()->fetch_assoc(); $rs->close();
@@ -432,6 +465,7 @@ function book_now_save(mysqli $conn, array $guests, ?string $date = null, array 
                 'start_dt' => $start_dt, 'minutes' => $minutes, 'price' => $price,
                 'sessions' => $sessions,
                 'kind' => $kind, 'ref' => $ref, 'pre' => $kind === 'followup' ? $pre : 0.0,
+                'pkg_therapists' => $pkg_therapists,
             ];
         }
     }
@@ -557,6 +591,39 @@ function book_now_save(mysqli $conn, array $guests, ?string $date = null, array 
                 $stmt = $conn->prepare("INSERT INTO appointment_therapists (appointment_id, therapist_id, commission, people_handled, notes) VALUES (?, ?, ?, 1, '')");
                 $stmt->bind_param("iid", $appointment_id, $L['therapist_id'], $commission);
                 $stmt->execute(); $stmt->close();
+
+                // Per-component therapist overrides picked at booking time (see
+                // above) -- same mechanism as assign_package_component_therapist
+                // in appointments.php: an override component_service_id gets its
+                // own appointment_therapists row (unique key is appointment_id +
+                // therapist_id, so a second real person on one appointment is
+                // already supported), then every row's commission is recomputed
+                // so each therapist is credited only their own components.
+                if (!empty($L['pkg_therapists'])) {
+                    ensure_appointment_package_therapists_table($conn);
+                    foreach ($L['pkg_therapists'] as $comp_sid => $comp_tid) {
+                        $pi = $conn->prepare("INSERT INTO appointment_package_therapists (appointment_id, component_service_id, therapist_id, person_slot) VALUES (?,?,?,1)");
+                        $pi->bind_param("iii", $appointment_id, $comp_sid, $comp_tid);
+                        $pi->execute(); $pi->close();
+
+                        $pt_exists_q = $conn->prepare("SELECT id FROM appointment_therapists WHERE appointment_id=? AND therapist_id=?");
+                        $pt_exists_q->bind_param("ii", $appointment_id, $comp_tid); $pt_exists_q->execute();
+                        if (!$pt_exists_q->get_result()->fetch_assoc()) {
+                            $pt_note = 'pkg_override';
+                            $pt_ins = $conn->prepare("INSERT INTO appointment_therapists (appointment_id, therapist_id, person_slot, notes, commission, people_handled) VALUES (?,?,1,?,0,1)");
+                            $pt_ins->bind_param("iis", $appointment_id, $comp_tid, $pt_note); $pt_ins->execute(); $pt_ins->close();
+                        }
+                        $pt_exists_q->close();
+                    }
+                    $all_t = $conn->prepare("SELECT id, therapist_id FROM appointment_therapists WHERE appointment_id=? AND therapist_id IS NOT NULL");
+                    $all_t->bind_param("i", $appointment_id); $all_t->execute();
+                    foreach ($all_t->get_result()->fetch_all(MYSQLI_ASSOC) as $at_row) {
+                        $at_comm = compute_package_commission($conn, $L['service_id'], (int)$L['therapist_id'], $appointment_id, 1, (int)$at_row['therapist_id'])['total'];
+                        $cu = $conn->prepare("UPDATE appointment_therapists SET commission=? WHERE id=?");
+                        $cu->bind_param("di", $at_comm, $at_row['id']); $cu->execute(); $cu->close();
+                    }
+                    $all_t->close();
+                }
             }
         }
         $conn->commit();
