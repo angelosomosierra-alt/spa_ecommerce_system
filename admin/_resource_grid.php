@@ -129,6 +129,37 @@ function render_resource_grid_html(mysqli $conn, bool $interactive = false): str
         ];
     }
 
+    // A room can hold 2 bookings at once (service_resources.capacity) --
+    // give each overlapping cell its own side-by-side lane instead of
+    // drawing them full-width on top of each other (which hid one of them
+    // entirely). A resource with no overlap (the normal case, and always
+    // true for capacity-1 chairs/head spa) keeps the old full-width look.
+    foreach ($occupancy as $rid => &$cells) {
+        usort($cells, fn($a, $b) => $a['top'] <=> $b['top']);
+        $lane_ends = [];
+        foreach ($cells as &$cell) {
+            $placed = null;
+            foreach ($lane_ends as $lane => $end) {
+                if ($cell['top'] >= $end) { $placed = $lane; break; }
+            }
+            if ($placed === null) $placed = count($lane_ends);
+            $cell['lane'] = $placed;
+            $lane_ends[$placed] = $cell['top'] + $cell['height'];
+        }
+        unset($cell);
+        foreach ($cells as &$cell) {
+            $max_lane = $cell['lane'];
+            foreach ($cells as $other) {
+                if ($other['top'] < $cell['top'] + $cell['height'] && $cell['top'] < $other['top'] + $other['height']) {
+                    $max_lane = max($max_lane, $other['lane']);
+                }
+            }
+            $cell['lanes'] = $max_lane + 1;
+        }
+        unset($cell);
+    }
+    unset($cells);
+
     $status_colors = [
         'pending'  => ['#FEF3C7', '#92400E'],
         'assigned' => ['#cfe2ff', '#084298'],
@@ -195,9 +226,13 @@ function render_resource_grid_html(mysqli $conn, bool $interactive = false): str
                                 $vis  = $cell['visit'];
                                 $look = ($interactive && $cell['status'] === 'assigned' && $vis && $vis['in']) ? 'next' : $cell['status'];
                                 [$cbg, $cfg] = $status_colors[$look] ?? ['#e2e3e5', '#41464b'];
-                                $tag  = $interactive ? 'button' : 'div'; ?>
+                                $tag  = $interactive ? 'button' : 'div';
+                                $lanes = max(1, (int)($cell['lanes'] ?? 1));
+                                $lane_left_pct  = (int)($cell['lane'] ?? 0) / $lanes * 100;
+                                $lane_width_pct = 100 / $lanes;
+                                ?>
                             <<?php echo $tag; ?><?php if ($interactive): ?> type="button" class="rg-blk" data-appt="<?php echo $cell['id']; ?>"<?php if ($vis): ?> data-visit="<?php echo htmlspecialchars($vis['key']); ?>"<?php endif; ?> aria-label="<?php echo htmlspecialchars($cell['customer'] . ', ' . $cell['service'] . ', ' . ($status_words[$look] ?? $look)); ?>"<?php endif; ?>
-                                 style="position:absolute;top:<?php echo $cell['top']; ?>px;height:<?php echo $cell['height']; ?>px;left:4px;right:4px;
+                                 style="position:absolute;top:<?php echo $cell['top']; ?>px;height:<?php echo $cell['height']; ?>px;left:calc(<?php echo $lane_left_pct; ?>% + 3px);width:calc(<?php echo $lane_width_pct; ?>% - 6px);
                                         background:<?php echo $cbg; ?>;color:<?php echo $cfg; ?>;border:0;border-left:3px solid <?php echo $cfg; ?>;text-align:left;font:inherit;
                                         border-radius:6px;padding:0.3rem 0.5rem;font-size:0.72rem;overflow:hidden;box-sizing:border-box;<?php echo $interactive ? 'cursor:pointer;' : ''; ?>">
                                 <?php if ($interactive && $vis && $vis['of'] > 1): ?><span style="position:absolute;top:4px;right:5px;font-size:0.6rem;font-weight:800;background:<?php echo $cfg; ?>;color:#fff;border-radius:999px;padding:0 6px;"><?php echo $vis['n'] . '/' . $vis['of']; ?></span><?php endif; ?>
