@@ -841,6 +841,41 @@ require_once 'admin_header.php';
     </div>
 </div>
 
+<div id="needsAttentionContainer"><?php require_once __DIR__ . '/_needs_attention.php'; echo render_needs_attention_html($conn); ?></div>
+<script>
+// Needs Attention card: polled every 5s so a new online booking shows up
+// immediately, no page reload -- same innerHTML-replace pattern as the
+// resource grid below, just much more frequent since this is the thing a
+// receptionist needs to notice the moment it happens.
+(function () {
+    "use strict";
+    var container = document.getElementById("needsAttentionContainer");
+    if (!container) return;
+    var inFlight = false, timer = null;
+
+    function refresh() {
+        if (inFlight || document.hidden) return;
+        inFlight = true;
+        fetch("needs_attention_ajax.php", { credentials: "same-origin" })
+            .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
+            .then(function (html) { container.innerHTML = html; })
+            .catch(function () { /* silently skip on network error */ })
+            .finally(function () { inFlight = false; });
+    }
+    function schedule() { timer = setTimeout(function () { refresh(); schedule(); }, 5000); }
+    function pause()    { clearTimeout(timer); timer = null; }
+    function resume()   { if (!timer) schedule(); }
+    document.addEventListener("visibilitychange", function () {
+        if (document.hidden) { pause(); } else { refresh(); resume(); }
+    });
+    container.addEventListener("click", function (e) {
+        var b = e.target.closest(".na-item-btn");
+        if (b && window.openApptPanel) window.openApptPanel(+b.dataset.appt);
+    });
+    schedule();
+})();
+</script>
+
 <div id="resourceGridContainer" style="margin-bottom:1.5rem;"><?php require_once __DIR__ . '/_resource_grid.php'; echo render_resource_grid_html($conn, true); ?></div>
 <?php include __DIR__ . '/_resource_grid_js.php'; ?>
 <?php
