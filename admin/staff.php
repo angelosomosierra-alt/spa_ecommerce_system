@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_cashier'])) {
     }
     if (empty($username) || empty($email) || empty($password))
         $errors[] = 'Username, email and password are required.';
-    if ($admin_role_val !== 'cashier' && empty($full_name))
+    if (empty($full_name))
         $errors[] = 'Full name is required.';
     if ($password !== $confirm)
         $errors[] = 'Passwords do not match.';
@@ -90,14 +90,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_cashier'])) {
         $errors[] = 'Password must contain at least one special character.';
 
     if (empty($errors)) {
-        // [R1] Enforce max 1 receptionist account
+        // [R1] Enforce max 2 receptionist accounts -- two logins so one
+        // receptionist can turn over their drawer to the other, each
+        // accepting it from their own account.
         if ($admin_role_val === 'cashier') {
             $chk_r = $conn->prepare("SELECT COUNT(*) as c FROM users WHERE admin_role='cashier' AND role='admin' AND deleted_at IS NULL");
             $chk_r->execute();
             $existing_count = intval($chk_r->get_result()->fetch_assoc()['c']);
             $chk_r->close();
-            if ($existing_count >= 1) {
-                $errors[] = 'Only 1 Receptionist account is allowed. Please deactivate the existing one before creating a new one.';
+            if ($existing_count >= 2) {
+                $errors[] = 'Only 2 Receptionist accounts are allowed. Please deactivate one before creating a new one.';
             }
         }
     }
@@ -111,8 +113,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_cashier'])) {
     }
 
     if (empty($errors)) {
-        // Receptionist is a shared account — no personal name on the account itself
-        if ($admin_role_val === 'cashier') $full_name = 'Receptionist';
         $hashed = password_hash($password, PASSWORD_DEFAULT);
         $stmt   = $conn->prepare("
             INSERT INTO users (username, email, password, full_name, phone, address, role, admin_role, created_at)
@@ -120,9 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_cashier'])) {
         ");
         $stmt->bind_param("ssssss", $username, $email, $hashed, $full_name, $phone, $admin_role_val);
         $stmt->execute(); $stmt->close();
-        $msg = $admin_role_val === 'cashier'
-            ? "Receptionist account created."
-            : "{$role_label} account for <strong>{$full_name}</strong> created.";
+        $msg = "{$role_label} account for <strong>{$full_name}</strong> created.";
     } else {
         $msg = implode('<br>', $errors); $msg_type = 'danger';
     }
@@ -244,6 +242,26 @@ if (isset($_GET['delete_cashier'])) {
         $role_labels_del = ['cashier' => 'Receptionist', 'marketing' => 'Marketing', 'it' => 'IT Support', 'hr' => 'HR', 'accounting' => 'Accounting'];
         $msg = '' . ($role_labels_del[$target_role] ?? ucfirst($target_role)) . ' account removed.';
     }
+}
+
+// ── RENAME STAFF ACCOUNT ────────────────────────────────────────────────────────
+// Receptionist accounts used to be forced to the generic name "Receptionist"
+// (one shared login, identified by PIN instead -- see receptionist_pins).
+// Now up to 2 receptionist accounts can exist side by side (for drawer
+// turnover between them), so each needs its own real name.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['rename_staff'])) {
+    verify_csrf_token();
+    if (!$can_manage_accounts) { $msg = 'Access denied.'; $msg_type = 'danger'; goto skip_rename_staff; }
+    $rn_id   = intval($_POST['rename_staff_id'] ?? 0);
+    $rn_name = trim(sanitize_input($_POST['rename_staff_name'] ?? ''));
+    if ($rn_name === '') {
+        $msg = 'Enter a name.'; $msg_type = 'danger';
+    } else {
+        $stmt = $conn->prepare("UPDATE users SET full_name=? WHERE id=? AND role='admin'");
+        $stmt->bind_param("si", $rn_name, $rn_id); $stmt->execute(); $stmt->close();
+        $msg = 'Name updated.';
+    }
+    skip_rename_staff:;
 }
 
 // ── ADD / EDIT THERAPIST ──────────────────────────────────────────────────────
@@ -914,7 +932,7 @@ require_once 'admin_header.php';
                         'sub_color'   => 'var(--rust)',
                         'note_bg'     => 'rgba(201,106,44,0.08)', 'note_border' => 'var(--rust)',
                         'note_color'  => 'var(--brown)',
-                        'note_text'   => '<strong>Receptionist:</strong> Appointments, orders, walk-in, and expenses. Cannot access analytics, products, services, or staff management.',
+                        'note_text'   => '<strong>Receptionist:</strong> Appointments, orders, walk-in, and expenses. Cannot access analytics, products, services, or staff management. Up to 2 accounts, each its own login — for drawer turnover between two receptionists.',
                     ],
                     'marketing' => [
                         'icon' => 'Marketing', 'sub' => 'Full access',
@@ -1114,6 +1132,8 @@ require_once 'admin_header.php';
                         <td style="font-size:0.82rem;color:var(--gray);"><?php echo htmlspecialchars($s['email']); ?></td>
                         <td style="font-size:0.78rem;color:var(--gray);"><?php echo date('M d, Y', strtotime($s['created_at'])); ?></td>
                         <td style="white-space:nowrap;">
+                            <button type="button" class="btn btn-secondary btn-sm" style="font-size:0.72rem;"
+                                    onclick="renameStaff(<?php echo $s['id']; ?>, '<?php echo htmlspecialchars(addslashes($s['full_name']), ENT_QUOTES); ?>')">Rename</button>
                             <?php if ($s['id'] !== (int)$_SESSION['user_id']): ?>
                             <button type="button" class="btn btn-secondary btn-sm" style="font-size:0.72rem;"
                                     onclick="openResetPwdModal(<?php echo $s['id']; ?>, '<?php echo htmlspecialchars(addslashes($s['full_name'])); ?>')">Reset Password</button>
@@ -1345,9 +1365,13 @@ require_once 'admin_header.php';
         $r_start = $rsettings['receptionist_login_start'] ?? '07:00';
         $r_end   = $rsettings['receptionist_login_end']   ?? '23:59';
         $r_tz    = $rsettings['receptionist_timezone']    ?? 'Asia/Manila';
-        $r_acc   = $conn->query("SELECT id, full_name, session_token, session_started FROM users WHERE admin_role='cashier' AND role='admin' AND deleted_at IS NULL LIMIT 1")->fetch_assoc();
-        $r_active = !empty($r_acc['session_token']) && !empty($r_acc['session_started'])
-                    && ((time() - strtotime($r_acc['session_started'])) / 3600) < 8;
+        // Up to 2 receptionist accounts now (see [R1]) -- show each one's session.
+        $r_accs = $conn->query("SELECT id, full_name, session_token, session_started FROM users WHERE admin_role='cashier' AND role='admin' AND deleted_at IS NULL ORDER BY full_name")->fetch_all(MYSQLI_ASSOC);
+        foreach ($r_accs as &$_ra) {
+            $_ra['active'] = !empty($_ra['session_token']) && !empty($_ra['session_started'])
+                            && ((time() - strtotime($_ra['session_started'])) / 3600) < 8;
+        }
+        unset($_ra);
         ?>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;align-items:start;">
 
@@ -1377,14 +1401,14 @@ require_once 'admin_header.php';
             <!-- Active session + rules -->
             <div>
                 <div style="font-size:0.78rem;font-weight:700;color:var(--brown);margin-bottom:0.5rem;">Active Session</div>
-                <?php if ($r_acc): ?>
+                <?php if ($r_accs): foreach ($r_accs as $r_acc): $r_active = $r_acc['active']; ?>
                 <div style="display:flex;justify-content:space-between;align-items:center;
                             background:<?php echo $r_active ? '#f0fdf4' : 'var(--bg3)'; ?>;
                             border:1px solid <?php echo $r_active ? '#86efac' : 'var(--border2)'; ?>;
                             border-radius:8px;padding:0.65rem 0.85rem;margin-bottom:0.85rem;">
                     <div>
                         <div style="font-size:0.82rem;font-weight:600;color:var(--brown);">
-                            <?php echo $r_active ? '' : ''; ?> <?php echo htmlspecialchars($r_acc['full_name']); ?>
+                            <?php echo htmlspecialchars($r_acc['full_name']); ?>
                         </div>
                         <div style="font-size:0.72rem;color:var(--gray);margin-top:0.2rem;">
                             <?php if ($r_active): ?>
@@ -1402,7 +1426,7 @@ require_once 'admin_header.php';
                     </a>
                     <?php endif; ?>
                 </div>
-                <?php else: ?>
+                <?php endforeach; else: ?>
                 <div style="font-size:0.8rem;color:var(--gray);margin-bottom:0.85rem;">No receptionist account exists yet.</div>
                 <?php endif; ?>
 
@@ -2690,6 +2714,15 @@ function updateCommPreview(sel) {
 
 <?php endif; ?>
 
+
+<!-- ── Rename staff (hidden form; renameStaff() fills and submits it) ───────── -->
+<form method="POST" id="renameStaffForm" style="display:none;">
+    <?php echo csrf_field(); ?>
+    <input type="hidden" name="rename_staff" value="1">
+    <input type="hidden" name="rename_staff_id" id="renameStaffId">
+    <input type="hidden" name="rename_staff_name" id="renameStaffName">
+</form>
+
 <!-- ── Reset Password Modal ───────────────────────────────────────────────── -->
 <div id="resetPwdOverlay" style="display:none;position:fixed;inset:0;z-index:10001;
      background:rgba(30,20,10,0.55);backdrop-filter:blur(4px);
@@ -2775,14 +2808,6 @@ function selectRole(role) {
         if (note) note.style.display = r === role ? 'block' : 'none';
     });
 
-    // Toggle Full Name field — not needed for receptionist (shared account)
-    const ffDiv   = document.getElementById('fullname-field');
-    const ffInput = document.getElementById('fullname_input');
-    if (ffDiv && ffInput) {
-        const show = role !== 'cashier';
-        ffDiv.style.display  = show ? '' : 'none';
-        ffInput.required     = show;
-    }
 }
 (function(){ const ri = document.getElementById('role_type_input'); if (ri) selectRole(ri.value); })();
 
@@ -2801,6 +2826,15 @@ function checkPwd(val) {
 function togglePwd(id) {
     const el = document.getElementById(id);
     if (el) el.type = el.type === 'password' ? 'text' : 'password';
+}
+function renameStaff(id, currentName) {
+    var name = prompt('New name:', currentName);
+    if (name === null) return;
+    name = name.trim();
+    if (!name) return;
+    document.getElementById('renameStaffId').value = id;
+    document.getElementById('renameStaffName').value = name;
+    document.getElementById('renameStaffForm').submit();
 }
 function openResetPwdModal(userId, fullName) {
     document.getElementById('resetPwdUserId').value   = userId;
