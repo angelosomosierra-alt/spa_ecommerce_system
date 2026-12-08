@@ -3039,7 +3039,7 @@ foreach ($conn->query("SELECT spc.package_service_id, spc.component_service_id, 
     });
 
     // ── Helpers ──────────────────────────────────────────────────────────────
-    function fmtNum(n) { return n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+    function fmtNum(n) { return (n % 1 ? n.toFixed(2) : n.toFixed(0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
     function gv(id) { var el=document.getElementById(id); return el ? el.value.trim() : ''; }
     function eH(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 

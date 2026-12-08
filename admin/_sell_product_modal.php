@@ -123,7 +123,7 @@
 
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-    function peso(n) { return '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function peso(n) { var v = Number(n); return '₱' + v.toLocaleString('en-PH', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
     function pesoShort(n) { return peso(n).replace(/\.00$/, ''); }
     function line(id) { return S.cart.filter(function (c) { return c.id === id; })[0]; }
     function fresh() { return { cat: 'All', cart: [], disc: 'none', pay: QB_PAYMENT_METHODS.length ? QB_PAYMENT_METHODS[0].value : 'cash', saving: false }; }
