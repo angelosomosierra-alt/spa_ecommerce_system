@@ -133,6 +133,10 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-kmenu { position:absolute; right:0; top:30px; background:#fff; border:1px solid var(--border2); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); z-index:5; display:flex; flex-direction:column; min-width:150px; overflow:hidden; }
 .dk-kmenu button { border:0; background:none; text-align:left; padding:0.5rem 0.75rem; font:inherit; font-size:0.8rem; color:var(--brown); cursor:pointer; }
 .dk-kmenu button:hover { background:var(--bg3); }
+.dk-vform { padding:0.4rem 0.75rem 0.6rem; display:flex; flex-direction:column; gap:0.3rem; min-width:220px; }
+.dk-vform select, .dk-vform input { font:inherit; font-size:0.78rem; padding:0.35rem 0.5rem; border:1px solid var(--border2); border-radius:7px; background:#fff; color:var(--brown); }
+.dk-vform .dk-payv { border:1px solid var(--gold); background:#fff; color:var(--brown); border-radius:7px; padding:0.25rem 0.5rem; font-size:0.74rem; font-weight:700; cursor:pointer; margin:2px 3px 0 0; }
+.dk-vform .dk-payv:hover { background:var(--rust); border-color:var(--rust); color:#fff; }
 .dk-timecell { cursor:pointer; font-weight:800; font-variant-numeric:tabular-nums; }
 .dk-timecell:hover { text-decoration:underline; }
 
@@ -475,6 +479,16 @@ $DESK_MODAL = !empty($DESK_MODAL);
             } else {
                 payBtn = '<details class="dk-kebab dk-paypop"><summary class="dk-btn primary sm">Pay ' + pesoS(totalDue) + '</summary><div class="dk-kmenu">' +
                     QUICK_PAYS.map(function (m) { return '<button type="button" data-pay="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
+                    '<hr style="margin:4px 8px;border:0;border-top:1px solid var(--border2);">' +
+                    '<button type="button" data-vopen="1">Use a voucher…</button>' +
+                    '<div class="dk-vform" hidden>' +
+                        '<label class="dk-lbl">Voucher kind</label>' +
+                        '<select class="dk-vscope">' + Object.keys(VSCOPES).filter(function (k) { return k !== 'all'; }).map(function (k) { return '<option value="' + k + '">' + esc(VSCOPES[k]) + '</option>'; }).join('') + '<option value="all">' + esc(VSCOPES.all) + '</option></select>' +
+                        '<label class="dk-lbl">Voucher value</label>' +
+                        '<input type="number" class="dk-vamt" min="0" step="0.01" max="' + totalDue + '" placeholder="₱0.00">' +
+                        '<p class="dk-hint" style="margin:2px 0;">If this doesn\'t cover the full balance, pick how the rest is paid:</p>' +
+                        QUICK_PAYS.map(function (m) { return '<button type="button" class="dk-payv" data-payv="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
+                    '</div>' +
                     '</div></details>';
             }
         }
@@ -551,6 +565,29 @@ $DESK_MODAL = !empty($DESK_MODAL);
         }
         return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'none', complete_voucher_type: 'cash', complete_voucher_value: 0, voucher_label: '', celebration_discount: 0, advance_payment: 0, pin: pin }, false, true);
     }
+    // Same as Pay, but applies a category voucher (Body massage / Head spa /
+    // Lash / Nails / Gift card, per VOUCHER_SCOPES) as the discount first;
+    // whatever's left of the balance is settled with the chosen method.
+    function payNowVoucher(a, scope, amount, method) {
+        var pin = '';
+        if (D.cashier) {
+            pin = prompt('Enter your 4-digit PIN to continue') || '';
+            if (!/^\d{4}$/.test(pin)) return toast('Enter your 4-digit PIN.', true);
+        }
+        var label = voucherLabel(scope);
+        if (a.status === 'assigned') {
+            if (sibsOwe(a).length) {
+                S.disc = 'voucher'; S.dv = String(amount); S.vt = 'fixed'; S.vs = scope; S.vl = '';
+                return payGuestThen(a, function () { return post('checkin_appointment', a.id, { pay_choice: 'later', pin: pin }, false, true); });
+            }
+            return post('checkin_appointment', a.id, { pay_choice: 'now', pay_method: method, discount_type: 'voucher', voucher_type: 'fixed', voucher_value: amount, voucher_label: label, voucher_scope: scope, discount_people: a.people || 0, pin: pin }, false, true);
+        }
+        if (sibsOwe(a).length) {
+            S.disc = 'voucher'; S.dv = String(amount); S.vt = 'fixed'; S.vs = scope; S.vl = '';
+            return payGuestThen(a, function () { return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'voucher', complete_voucher_type: 'fixed', complete_voucher_value: amount, voucher_label: label, celebration_discount: 0, advance_payment: 0, pin: pin }, false, true); });
+        }
+        return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'voucher', complete_voucher_type: 'fixed', complete_voucher_value: amount, voucher_label: label, celebration_discount: 0, advance_payment: 0, pin: pin }, false, true);
+    }
     function renderBoard() {
         var later = D.appointments.filter(function (a) { return a.status !== 'completed' && String(a.when).slice(0, 10) > D.today; }).length;
         $('dkShow').innerHTML =
@@ -594,6 +631,21 @@ $DESK_MODAL = !empty($DESK_MODAL);
             var d = e.target.closest('details'); if (d) d.open = false;
             var a = byId(+b.dataset.id); if (!a) return;
             payNow(a, b.dataset.pay);
+        }; });
+        root.querySelectorAll('[data-vopen]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var box = b.nextElementSibling; if (box) box.hidden = !box.hidden;
+        }; });
+        root.querySelectorAll('.dk-vform').forEach(function (box) { box.onclick = function (e) { e.stopPropagation(); }; });
+        root.querySelectorAll('[data-payv]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var d = e.target.closest('details'); var box = e.target.closest('.dk-vform');
+            var a = byId(+b.dataset.id); if (!a || !box) return;
+            var scope = box.querySelector('.dk-vscope').value;
+            var amt = parseFloat(box.querySelector('.dk-vamt').value) || 0;
+            if (amt <= 0) return toast('Type the voucher value.', true);
+            if (d) d.open = false;
+            payNowVoucher(a, scope, amt, b.dataset.payv);
         }; });
         root.querySelectorAll('[data-rmwait]').forEach(function (b) { b.onclick = function (e) {
             e.stopPropagation();
@@ -642,7 +694,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
         if (b.gcash && b.gcash.status === 'verified' && b.gcash.kind === 'full' && !b.paid) {
             return '<span class="dk-pill p-paid">Paid in full · GCash</span>' + (b.due > 0 ? '<span class="dk-pill p-unpaid">Add-ons ' + pesoS(b.due) + '</span>' : '');
         }
-        if (b.paid && b.due <= 0) return '<span class="dk-pill p-paid">Paid' + (b.method ? ' · ' + esc(b.method) : '') + '</span>';
+        if (b.paid && b.due <= 0) return '<span class="dk-pill p-paid">Paid' + (b.method ? ' · ' + esc(b.method) : '') + '</span>' + (b.voucher_label ? '<span class="dk-pill p-pkg">' + esc(b.voucher_label) + '</span>' : '');
         if (b.advance > 0 && !b.paid) return '<span class="dk-pill p-down">Down ' + pesoS(b.advance) + (b.advance_method ? ' · ' + esc(b.advance_method) : '') + ' · bal ' + pesoS(b.due) + '</span>';
         return '<span class="dk-pill p-unpaid">' + (b.paid ? 'Add-ons unpaid ' : 'Unpaid ') + pesoS(b.due) + '</span>';
     }
