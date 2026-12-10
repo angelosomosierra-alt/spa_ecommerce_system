@@ -1262,7 +1262,7 @@ function saveCommEdit(btn, recId, source) {
         <div class="panel-body" style="padding:1rem;">
             <div class="qc-tools">
                 <label class="qc-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                    <input type="search" id="qcQ" placeholder="Find a name…" aria-label="Find a therapist" autocomplete="off"></label>
+                    <input type="search" id="qcQ" name="qc_find_<?php echo bin2hex(random_bytes(3)); ?>" placeholder="Find a name…" aria-label="Find a therapist" autocomplete="off" readonly onfocus="this.removeAttribute('readonly');"></label>
                 <label class="qc-field">Time in <input type="time" id="qcTime" value="<?php echo date('H:i'); ?>"></label>
                 <?php if (is_cashier()): ?><label class="qc-field">Your PIN <input type="password" id="qcPin" maxlength="4" inputmode="numeric" autocomplete="off" aria-label="Your 4-digit PIN"></label><?php endif; ?>
             </div>
