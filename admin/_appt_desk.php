@@ -121,6 +121,18 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-svcsub.wait { color:var(--gray); }
 .dk-tamt { font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .dk-tamt small { display:block; font-weight:700; color:var(--amber); font-size:0.7rem; }
+.dk-rsel { margin-top:3px; }
+.dk-rsel small { color:var(--gray); font-size:0.68rem; display:block; margin-bottom:1px; }
+.dk-rsel select { font:inherit; font-size:0.76rem; padding:3px 6px; border:1px solid var(--border2); border-radius:6px; background:#fff; color:var(--brown); max-width:190px; }
+.dk-rsel select.missing { border-color:var(--red); background:var(--red-dim); }
+.dk-statuspill { cursor:pointer; }
+.dk-btn.sm { padding:0.2rem 0.55rem; font-size:0.72rem; }
+.dk-kebab { position:relative; }
+.dk-kebab summary { list-style:none; cursor:pointer; border:1px solid var(--border2); border-radius:6px; width:26px; height:26px; display:grid; place-items:center; color:var(--brown-md); }
+.dk-kebab summary::-webkit-details-marker { display:none; }
+.dk-kmenu { position:absolute; right:0; top:30px; background:#fff; border:1px solid var(--border2); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); z-index:5; display:flex; flex-direction:column; min-width:150px; overflow:hidden; }
+.dk-kmenu button { border:0; background:none; text-align:left; padding:0.5rem 0.75rem; font:inherit; font-size:0.8rem; color:var(--brown); cursor:pointer; }
+.dk-kmenu button:hover { background:var(--bg3); }
 
 .dk-scrim { position:fixed; inset:0; background:rgba(59,42,26,0.45); z-index:1000; }
 .dk-drawer { position:fixed; top:0; right:0; bottom:0; width:min(580px, 100%); background:#fff; z-index:1001; display:flex; flex-direction:column; box-shadow:-12px 0 40px rgba(0,0,0,0.2); }
@@ -391,13 +403,38 @@ $DESK_MODAL = !empty($DESK_MODAL);
         });
         return rows;
     }
+    // Inline per-service therapist pickers on the row itself (not the
+    // drawer) -- same selects/wiring the drawer uses (therSelect/compSelect,
+    // assign_person_slot / assign_package_component_therapist /
+    // assign_extra_therapist), just rendered in the table row.
+    function rowSlotsHtml(a) {
+        if (a.service.med) return '';
+        var html = '';
+        for (var n = 1; n <= a.people; n++) {
+            html += '<div class="dk-rsel">' + (a.people > 1 ? '<small>Person ' + n + '</small>' : '') + therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '" data-aid="' + a.id + '"', a.status === 'pending') + '</div>';
+        }
+        if (a.service.components && a.service.components.length > 1) {
+            a.service.components.forEach(function (c) {
+                for (var n = 1; n <= a.people; n++) {
+                    html += '<div class="dk-rsel"><small>' + esc(c.name) + (a.people > 1 ? ' · p' + n : '') + '</small>' + compSelect(a, c, n).replace('<select ', '<select data-aid="' + a.id + '" ') + '</div>';
+                }
+            });
+        }
+        return html;
+    }
+    function rowAddonSelect(a, x, xi) {
+        if (x.topup || x.med) return '';
+        return '<div class="dk-rsel"><small>' + esc(x.name) + '</small>' + therSelect(x.qual, x.rows[0].therapist_id, 'data-xth="' + xi + '" data-aid="' + a.id + '"', a.status === 'pending') + '</div>';
+    }
     function tableRow(r) {
         var main = r.main, waiting = r.waiting, done = r.done, L = laneInfo(laneOf(main));
-        var th = therNames(main), inVisit = guestIn(main);
+        var inVisit = guestIn(main);
         var na = nextAction(main);
         var pkg = isPkg(main) ? ' <span class="dk-pill p-pkg">' + main.sessions.filter(function (s) { return s.status === 'completed'; }).length + '/' + main.sessions.length + '</span>' : '';
         var svcHtml = '<div class="dk-svcmain" data-id="' + main.id + '">' + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + '</div>' +
-            main.addons.map(function (x) { return '<div class="dk-svcsub">+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') + '</div>'; }).join('') +
+            rowSlotsHtml(main) +
+            main.addons.map(function (x, xi) { return '<div class="dk-svcsub">+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') + '</div>' + rowAddonSelect(main, x, xi); }).join('') +
+            (main.resource_id && RES[main.resource_id] ? '<div class="dk-svcsub">' + esc(RES[main.resource_id].name) + '</div>' : '') +
             done.map(function (w) { return '<div class="dk-svcsub done" data-id="' + w.id + '">✓ ' + esc(w.service.name) + ' · ' + peso(w.service.price) + '</div>'; }).join('') +
             waiting.map(function (w) {
                 var wdone = w.status === 'completed', inSession = isCheckedInOrDone(w) && !wdone;
@@ -405,19 +442,25 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 return '<div class="dk-svcsub wait" data-id="' + w.id + '">' + esc(w.service.name) + ' · ' + label +
                     (!isCheckedInOrDone(w) && !inVisit ? ' <button type="button" class="dk-btn danger" data-rmwait="' + w.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>';
             }).join('');
-        var therHtml = th ? esc(th) : (main.service.med ? 'Doctor' : '<span class="dk-pill p-need">No therapist yet</span>');
-        if (main.resource_id && RES[main.resource_id]) therHtml += ' · ' + esc(RES[main.resource_id].name);
         var oweExtra = waiting.concat(done).reduce(function (t, x) { return t + (x.rate_type === 'influencer' ? 0 : x.bill.due); }, 0);
         var totalDue = main.bill.due + oweExtra;
+        var payGo = main.status === 'assigned' ? 'checkin' : 'complete';
+        var payBtn = totalDue > 0.005 ? '<button type="button" class="dk-btn primary sm" data-open="' + (r.groupSize ? 'pay_group' : payGo) + '" data-id="' + main.id + '">' + (r.groupSize ? 'Pay for group ' : 'Pay ') + pesoS(totalDue) + '</button>' : '';
+        var statusPill = na
+            ? '<span class="dk-pill dk-statuspill" data-open="' + na.k + '" data-id="' + main.id + '" style="background:rgba(0,0,0,0.06);color:' + L.c + ';" title="' + esc(na.l) + '">' + esc(L.l) + ' →</span>'
+            : '<span class="dk-pill" style="background:rgba(0,0,0,0.06);color:' + L.c + ';">' + esc(L.l) + '</span>';
         return '<tr class="dk-trow' + (S.open === main.id ? ' sel' : '') + '" data-id="' + main.id + '" tabindex="0" style="--stripe:' + L.c + '">' +
             '<td>' + tm(main.when) + '</td>' +
-            '<td><b>' + esc(main.name) + '</b>' + (groupSizeTag(r.groupSize)) + '<div class="dk-meta">' + therHtml + '</div></td>' +
+            '<td><b>' + esc(main.name) + '</b>' + (groupSizeTag(r.groupSize)) + '</td>' +
             '<td>' + svcHtml + '</td>' +
             '<td><span class="dk-pill p-src">' + esc(main.source) + '</span></td>' +
-            '<td><span class="dk-pill" style="background:rgba(0,0,0,0.06);color:' + L.c + ';">' + esc(L.l) + '</span></td>' +
-            '<td>' + payPill(main) + '</td>' +
+            '<td>' + statusPill + '</td>' +
+            '<td>' + payPill(main) + (payBtn ? '<div style="margin-top:4px;">' + payBtn + '</div>' : '') + '</td>' +
             '<td class="dk-tamt">' + peso(main.bill.order_total + main.bill.addons) + (totalDue > 0.005 ? '<small>due ' + pesoS(totalDue) + '</small>' : '') + '</td>' +
-            '<td>' + (na ? '<button type="button" class="dk-btn ' + na.cls + '" data-go="' + na.k + '" data-id="' + main.id + '">' + na.l + '</button>' : '') + '</td>' +
+            '<td><details class="dk-kebab"><summary>⋯</summary><div class="dk-kmenu">' +
+                '<button type="button" data-open="reschedule" data-id="' + main.id + '">Reschedule</button>' +
+                '<button type="button" data-open="cancel" data-id="' + main.id + '">Cancel booking</button>' +
+                '</div></details></td>' +
             '</tr>';
     }
     function groupSizeTag(n) { return n ? ' <span class="dk-pill p-src" title="Booked together">👥 of ' + n + '</span>' : ''; }
@@ -446,15 +489,37 @@ $DESK_MODAL = !empty($DESK_MODAL);
             (rows.length ? body : '<tr><td colspan="8" class="dk-empty">Nothing here.</td></tr>') + '</tbody></table>';
         var root = $('dkBoard');
         root.querySelectorAll('.dk-trow[data-id], .dk-svcsub[data-id], .dk-svcmain[data-id]').forEach(function (c) {
-            c.onclick = function (e) { if (e.target.closest('[data-go], [data-rmwait]')) return; e.stopPropagation(); openDrawer(+c.dataset.id); };
+            c.onclick = function (e) { if (e.target.closest('[data-open], [data-rmwait], select, details')) return; e.stopPropagation(); openDrawer(+c.dataset.id); };
             c.onkeydown = function (e) { if (e.key === 'Enter' && e.target === c) openDrawer(+c.dataset.id); };
         });
-        root.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); openDrawer(+b.dataset.id, b.dataset.go); }; });
+        root.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var d = e.target.closest('details'); if (d) d.open = false; openDrawer(+b.dataset.id, b.dataset.open); }; });
         root.querySelectorAll('[data-rmwait]').forEach(function (b) { b.onclick = function (e) {
             e.stopPropagation();
             if (!confirm('Remove this service? The customer no longer wants it.')) return;
             post('cancel', +b.dataset.rmwait, { cancel_reason: 'Removed before it started' });
         }; });
+        // Inline per-service therapist selects, same posts the drawer uses.
+        root.querySelectorAll('[data-slot]').forEach(function (s) {
+            s.onclick = function (e) { e.stopPropagation(); };
+            s.onchange = function () { if (!s.value) return; post('assign_person_slot', +s.dataset.aid, { person_slot: s.dataset.slot, therapist_id: s.value, override: isOvr(s) }, true); };
+        });
+        root.querySelectorAll('[data-pkgcomp]').forEach(function (s) {
+            s.onclick = function (e) { e.stopPropagation(); };
+            s.onchange = function () { post('assign_package_component_therapist', +s.dataset.aid, { component_service_id: s.dataset.pkgcomp, person_slot: s.dataset.pkgslot, therapist_id: s.value, override: isOvr(s) }, true); };
+        });
+        root.querySelectorAll('[data-xth]').forEach(function (s) {
+            s.onclick = function (e) { e.stopPropagation(); };
+            s.onchange = function () {
+                if (!s.value) return;
+                var a = byId(+s.dataset.aid); if (!a) return;
+                var rows = a.addons[+s.dataset.xth].rows, chain = Promise.resolve();
+                rows.forEach(function (row) { chain = chain.then(function () { return post('assign_extra_therapist', a.id, { aes_id: row.id, therapist_id: s.value }, true); }); });
+            };
+        });
+        root.querySelectorAll('.dk-kebab').forEach(function (d) {
+            d.addEventListener('click', function (e) { e.stopPropagation(); });
+            d.addEventListener('toggle', function () { if (d.open) root.querySelectorAll('.dk-kebab').forEach(function (o) { if (o !== d) o.open = false; }); });
+        });
     }
     function payPill(a) {
         var b = a.bill;
@@ -508,6 +573,9 @@ $DESK_MODAL = !empty($DESK_MODAL);
     function openDrawer(id, panel) {
         S.open = id; S.panel = panel === 'checkin' || panel === 'complete' ? panel : null;
         var oa = byId(id); S.method = oa && oa.owe ? oa.owe.m : null; S.bill = oa && oa.owe ? oa.owe.to || '' : ''; S.dp = 1; S.vs = 'all'; S.disc = 'none'; S.dv = ''; S.vt = 'fixed'; S.vl = ''; S.payNow = true; S.infl = false; S.schedFor = null; S.resched = S.cancelling = S.grp = false; S.add = null; S.addProduct = null;
+        if (panel === 'reschedule') S.resched = true;
+        if (panel === 'cancel') S.cancelling = true;
+        if (panel === 'pay_group') S.grp = true;
         renderBoard(); renderDrawer(); $('dkDrawer').hidden = false; $('dkScrim').hidden = false;
     }
     function closeDrawer() {
