@@ -25,14 +25,6 @@
  */
 $DESK_MODAL = !empty($DESK_MODAL);
 ?>
-<?php if ($DESK_MODAL): ?>
-<!-- On the Dashboard the rest of the board stays hidden below (the Live
-     Resource Grid replaces it) -- but a pending online booking has no room
-     yet, so it never appears in that grid. Without this it would be
-     invisible on the Dashboard entirely; only this one lane stays visible
-     here so staff still see it needs a therapist. -->
-<div id="dkPendingLane" class="dk-board" style="margin-bottom:1.5rem;"></div>
-<div hidden><?php endif; ?>
 <div class="dk-top">
     <div class="dk-bar">
         <input type="text" id="dkQ" class="dk-search" placeholder="Search name, service, therapist" aria-label="Search appointments">
@@ -40,7 +32,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
     </div>
     <a href="appointments.php?view=classic" class="dk-classic">Classic view</a>
 </div>
-<div id="dkBoard" class="dk-board"><div class="dk-empty">Loading appointments&hellip;</div></div>
+<div id="dkBoard" class="dk-tablewrap"><div class="dk-empty">Loading appointments&hellip;</div></div>
 
 <section class="dk-done">
     <div class="dk-done-h">
@@ -50,7 +42,6 @@ $DESK_MODAL = !empty($DESK_MODAL);
     <div id="dkDoneList"></div>
     <button type="button" class="dk-btn" id="dkDoneMore" style="margin-top:0.6rem;">Show 7 more days</button>
 </section>
-<?php if ($DESK_MODAL): ?></div><?php endif; ?>
 
 <div class="dk-scrim" id="dkScrim" hidden></div>
 <aside class="dk-drawer<?php echo $DESK_MODAL ? ' dk-modal' : ''; ?>" id="dkDrawer" hidden aria-label="Appointment details"<?php echo $DESK_MODAL ? ' role="dialog" aria-modal="true"' : ''; ?>></aside>
@@ -110,6 +101,24 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .p-src { background:var(--bg3); color:var(--brown-md); }
 .p-need { background:var(--red-dim); color:var(--red); }
 .p-pkg { background:var(--rust-dim); color:var(--rust); }
+
+.dk-tablewrap { overflow-x:auto; }
+.dk-table { width:100%; border-collapse:separate; border-spacing:0 6px; min-width:860px; }
+.dk-table th { text-align:left; font-size:0.66rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--gray); padding:0 0.6rem 0.3rem; font-weight:800; white-space:nowrap; }
+.dk-trow { background:#fff; cursor:pointer; }
+.dk-trow:hover td { background:var(--bg3); }
+.dk-trow.sel td { box-shadow:inset 0 0 0 2px var(--rust); }
+.dk-trow td { border-top:1px solid var(--border2); border-bottom:1px solid var(--border2); padding:0.55rem 0.6rem; font-size:0.8rem; color:var(--brown); vertical-align:top; }
+.dk-trow td:first-child { border-left:4px solid var(--stripe, var(--border2)); border-top-left-radius:10px; border-bottom-left-radius:10px; }
+.dk-trow td:last-child { border-right:1px solid var(--border2); border-top-right-radius:10px; border-bottom-right-radius:10px; }
+.dk-tday td { border:0; padding:0.6rem 0.25rem 0.1rem; font-size:0.68rem; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--brown-md); }
+.dk-tday.over td { color:var(--red); }
+.dk-svcmain { font-weight:700; }
+.dk-svcsub { font-size:0.74rem; color:var(--brown-md); margin-top:2px; }
+.dk-svcsub.done { color:var(--green); }
+.dk-svcsub.wait { color:var(--gray); }
+.dk-tamt { font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.dk-tamt small { display:block; font-weight:700; color:var(--amber); font-size:0.7rem; }
 
 .dk-scrim { position:fixed; inset:0; background:rgba(59,42,26,0.45); z-index:1000; }
 .dk-drawer { position:fixed; top:0; right:0; bottom:0; width:min(580px, 100%); background:#fff; z-index:1001; display:flex; flex-direction:column; box-shadow:-12px 0 40px rgba(0,0,0,0.2); }
@@ -326,9 +335,81 @@ $DESK_MODAL = !empty($DESK_MODAL);
     }
 
     // ── Board ─────────────────────────────────────────────────────────────
-    function renderBoard() {
+    // One flat table, all lanes together, sorted by time; Status replaces
+    // the old lane grid. Grouping into "one guest's full visit" is the same
+    // as before (see buildRows), just rendered as a table row per guest
+    // instead of a card.
+    function laneInfo(k) {
+        var L = LANES.filter(function (x) { return x.k === k; })[0];
+        return L || { l: k, c: 'var(--border2)' };
+    }
+    function buildRows() {
         var q = S.q;
-        // Today only = today plus anything overdue; later days stay one click away.
+        var list = D.appointments.filter(function (a) {
+            if (['pending', 'assigned', 'approved'].indexOf(laneOf(a)) < 0) return false;
+            if (S.todayOnly && String(a.when).slice(0, 10) > D.today) return false;
+            if (S.unpaidOnly && !(a.bill.due > 0.005)) return false;
+            if (!q) return true;
+            return (a.name + ' ' + a.service.name + ' ' + a.addons.map(function (x) { return x.name; }).join(' ') + ' ' + therNames(a)).toLowerCase().indexOf(q) >= 0;
+        });
+        list.sort(function (x, y) { return x.when < y.when ? -1 : x.when > y.when ? 1 : 0; });
+        // Bookings made together (same booking group) are bucketed per guest
+        // name, same as the old card grouping -- one row per guest's visit.
+        var visits = [], byGroup = {};
+        list.forEach(function (a) {
+            if (a.group) {
+                var key = a.group + '|' + String(a.when).slice(0, 10);
+                if (!byGroup[key]) { byGroup[key] = { when: a.when, list: [] }; visits.push(byGroup[key]); }
+                byGroup[key].list.push(a);
+            } else visits.push({ when: a.when, list: [a] });
+        });
+        var rows = [];
+        visits.forEach(function (v) {
+            var groupSize = v.list[0] && v.list[0].group_size > 1 ? v.list[0].group_size : 0;
+            var buckets = [], byName = {};
+            v.list.forEach(function (a) {
+                if (!byName[a.name]) { byName[a.name] = { name: a.name, items: [] }; buckets.push(byName[a.name]); }
+                byName[a.name].items.push(a);
+            });
+            buckets.forEach(function (bk) {
+                bk.items.sort(function (x, y) { return x.when < y.when ? -1 : x.when > y.when ? 1 : 0; });
+                var main = bk.items[0];
+                rows.push({ main: main, waiting: bk.items.slice(1), done: sibsDone(main), groupSize: groupSize, day: String(v.when).slice(0, 10) });
+            });
+        });
+        return rows;
+    }
+    function tableRow(r) {
+        var main = r.main, waiting = r.waiting, done = r.done, L = laneInfo(laneOf(main));
+        var th = therNames(main), inVisit = guestIn(main);
+        var na = nextAction(main);
+        var pkg = isPkg(main) ? ' <span class="dk-pill p-pkg">' + main.sessions.filter(function (s) { return s.status === 'completed'; }).length + '/' + main.sessions.length + '</span>' : '';
+        var svcHtml = '<div class="dk-svcmain" data-id="' + main.id + '">' + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + '</div>' +
+            main.addons.map(function (x) { return '<div class="dk-svcsub">+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') + '</div>'; }).join('') +
+            done.map(function (w) { return '<div class="dk-svcsub done" data-id="' + w.id + '">✓ ' + esc(w.service.name) + ' · ' + peso(w.service.price) + '</div>'; }).join('') +
+            waiting.map(function (w) {
+                var wdone = w.status === 'completed', inSession = isCheckedInOrDone(w) && !wdone;
+                var label = wdone ? 'Done' : inSession ? 'In session' : (inVisit ? 'Next · ' + tm(w.when) : 'Waiting · ' + tm(w.when));
+                return '<div class="dk-svcsub wait" data-id="' + w.id + '">' + esc(w.service.name) + ' · ' + label +
+                    (!isCheckedInOrDone(w) && !inVisit ? ' <button type="button" class="dk-btn danger" data-rmwait="' + w.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>';
+            }).join('');
+        var therHtml = th ? esc(th) : (main.service.med ? 'Doctor' : '<span class="dk-pill p-need">No therapist yet</span>');
+        if (main.resource_id && RES[main.resource_id]) therHtml += ' · ' + esc(RES[main.resource_id].name);
+        var oweExtra = waiting.concat(done).reduce(function (t, x) { return t + (x.rate_type === 'influencer' ? 0 : x.bill.due); }, 0);
+        var totalDue = main.bill.due + oweExtra;
+        return '<tr class="dk-trow' + (S.open === main.id ? ' sel' : '') + '" data-id="' + main.id + '" tabindex="0" style="--stripe:' + L.c + '">' +
+            '<td>' + tm(main.when) + '</td>' +
+            '<td><b>' + esc(main.name) + '</b>' + (groupSizeTag(r.groupSize)) + '<div class="dk-meta">' + therHtml + '</div></td>' +
+            '<td>' + svcHtml + '</td>' +
+            '<td><span class="dk-pill p-src">' + esc(main.source) + '</span></td>' +
+            '<td><span class="dk-pill" style="background:rgba(0,0,0,0.06);color:' + L.c + ';">' + esc(L.l) + '</span></td>' +
+            '<td>' + payPill(main) + '</td>' +
+            '<td class="dk-tamt">' + peso(main.bill.order_total + main.bill.addons) + (totalDue > 0.005 ? '<small>due ' + pesoS(totalDue) + '</small>' : '') + '</td>' +
+            '<td>' + (na ? '<button type="button" class="dk-btn ' + na.cls + '" data-go="' + na.k + '" data-id="' + main.id + '">' + na.l + '</button>' : '') + '</td>' +
+            '</tr>';
+    }
+    function groupSizeTag(n) { return n ? ' <span class="dk-pill p-src" title="Booked together">👥 of ' + n + '</span>' : ''; }
+    function renderBoard() {
         var later = D.appointments.filter(function (a) { return a.status !== 'completed' && String(a.when).slice(0, 10) > D.today; }).length;
         $('dkShow').innerHTML =
             '<button type="button" class="dk-chip' + (!S.todayOnly ? ' sel' : '') + '" data-show="all">All days</button>' +
@@ -340,63 +421,28 @@ $DESK_MODAL = !empty($DESK_MODAL);
             renderBoard();
         }; });
         $('dkUnpaidToggle').onclick = function () { S.unpaidOnly = !S.unpaidOnly; renderBoard(); renderDone(); };
-        var pendingEl = $('dkPendingLane');
-        var laneSections = LANES.map(function (L) {
-            var list = D.appointments.filter(function (a) {
-                if (laneOf(a) !== L.k) return false;
-                if (S.todayOnly && String(a.when).slice(0, 10) > D.today) return false;
-                if (S.unpaidOnly && !(a.bill.due > 0.005)) return false;
-                if (!q) return true;
-                return (a.name + ' ' + a.service.name + ' ' + a.addons.map(function (x) { return x.name; }).join(' ') + ' ' + therNames(a)).toLowerCase().indexOf(q) >= 0;
-            });
-            // Sorted by time, with a heading each time the day changes
-            // (Earlier days first, flagged overdue, then Today, Tomorrow, …).
-            list.sort(function (x, y) { return x.when < y.when ? -1 : x.when > y.when ? 1 : 0; });
-            // Bookings made together (same booking group) share one card per
-            // lane and day, placed at the group's earliest time -- whether
-            // that's several guests (group_size > 1) or one guest who picked
-            // more than one service at once (group_size == 1, several
-            // services under the one name: groupCard merges those further,
-            // see its own name-bucketing below).
-            var items = [], byGroup = {};
-            list.forEach(function (a) {
-                if (a.group) {
-                    var key = a.group + '|' + String(a.when).slice(0, 10);
-                    if (!byGroup[key]) { byGroup[key] = { group: true, when: a.when, list: [] }; items.push(byGroup[key]); }
-                    byGroup[key].list.push(a);
-                } else items.push({ group: false, when: a.when, a: a });
-            });
-            var html = '', lastDay = null;
-            items.forEach(function (it) {
-                var d = String(it.when).slice(0, 10);
-                if (d !== lastDay) { html += '<div class="dk-day' + (d < D.today ? ' over' : '') + '">' + (d < D.today ? 'Overdue · ' : '') + dayLabel(it.when) + '</div>'; lastDay = d; }
-                html += it.group ? (it.list.length > 1 || sibsDone(it.list[0]).length ? groupCard(it.list, L.c) : card(it.list[0], L.c)) : card(it.a, L.c);
-            });
-            return { k: L.k, html: '<section class="dk-lane"><h2><span>' + L.l + '<small>' + L.s + '</small></span><span class="dk-count">' + list.length + '</span></h2>' +
-                (list.length ? html : '<div class="dk-empty">Nothing here.</div>') + '</section>' };
+        var rows = buildRows();
+        var body = '', lastDay = null;
+        rows.forEach(function (r) {
+            if (r.day !== lastDay) {
+                body += '<tr class="dk-tday' + (r.day < D.today ? ' over' : '') + '"><td colspan="8">' + (r.day < D.today ? 'Overdue · ' : '') + dayLabel(r.main.when) + '</td></tr>';
+                lastDay = r.day;
+            }
+            body += tableRow(r);
         });
-        // A pending online booking has no room yet, so it never appears in
-        // the Dashboard's Live Resource Grid -- #dkPendingLane (outside the
-        // hidden wrapper there) keeps that one lane visible on its own.
-        if (pendingEl) {
-            pendingEl.innerHTML = laneSections.filter(function (x) { return x.k === 'pending'; }).map(function (x) { return x.html; }).join('');
-            $('dkBoard').innerHTML = laneSections.filter(function (x) { return x.k !== 'pending'; }).map(function (x) { return x.html; }).join('');
-        } else {
-            $('dkBoard').innerHTML = laneSections.map(function (x) { return x.html; }).join('');
-        }
-        [$('dkBoard'), pendingEl].forEach(function (root) {
-            if (!root) return;
-            root.querySelectorAll('.dk-card[data-id], .dk-grow[data-id], .dk-srow[data-id]').forEach(function (c) {
-                c.onclick = function (e) { if (e.target.closest('[data-go], [data-rmwait]')) return; e.stopPropagation(); openDrawer(+c.dataset.id); };
-                c.onkeydown = function (e) { if (e.key === 'Enter' && e.target === c) openDrawer(+c.dataset.id); };
-            });
-            root.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { openDrawer(+b.dataset.id, b.dataset.go); }; });
-            root.querySelectorAll('[data-rmwait]').forEach(function (b) { b.onclick = function (e) {
-                e.stopPropagation();
-                if (!confirm('Remove this service? The customer no longer wants it.')) return;
-                post('cancel', +b.dataset.rmwait, { cancel_reason: 'Removed before it started' });
-            }; });
+        $('dkBoard').innerHTML = '<table class="dk-table"><thead><tr><th>Time</th><th>Client</th><th>Services</th><th>Type</th><th>Status</th><th>Payment</th><th>Amount</th><th></th></tr></thead><tbody>' +
+            (rows.length ? body : '<tr><td colspan="8" class="dk-empty">Nothing here.</td></tr>') + '</tbody></table>';
+        var root = $('dkBoard');
+        root.querySelectorAll('.dk-trow[data-id], .dk-svcsub[data-id], .dk-svcmain[data-id]').forEach(function (c) {
+            c.onclick = function (e) { if (e.target.closest('[data-go], [data-rmwait]')) return; e.stopPropagation(); openDrawer(+c.dataset.id); };
+            c.onkeydown = function (e) { if (e.key === 'Enter' && e.target === c) openDrawer(+c.dataset.id); };
         });
+        root.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); openDrawer(+b.dataset.id, b.dataset.go); }; });
+        root.querySelectorAll('[data-rmwait]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            if (!confirm('Remove this service? The customer no longer wants it.')) return;
+            post('cancel', +b.dataset.rmwait, { cancel_reason: 'Removed before it started' });
+        }; });
     }
     function payPill(a) {
         var b = a.bill;
@@ -410,72 +456,9 @@ $DESK_MODAL = !empty($DESK_MODAL);
         if (b.advance > 0 && !b.paid) return '<span class="dk-pill p-down">Down ' + pesoS(b.advance) + ' · bal ' + pesoS(b.due) + '</span>';
         return '<span class="dk-pill p-unpaid">' + (b.paid ? 'Add-ons unpaid ' : 'Unpaid ') + pesoS(b.due) + '</span>';
     }
-    function card(a, stripe) {
-        var na = nextAction(a), th = therNames(a);
-        var pkg = isPkg(a) ? ' <span class="dk-pill p-pkg">' + a.sessions.filter(function (s) { return s.status === 'completed'; }).length + '/' + a.sessions.length + ' sessions</span>' : '';
-        return '<article class="dk-card' + (S.open === a.id ? ' sel' : '') + '" data-id="' + a.id + '" style="--stripe:' + stripe + '" tabindex="0">' +
-            '<div class="dk-ctop"><span class="dk-time">' + tm(a.when) + '</span><span class="dk-pill p-src">' + esc(a.source) + '</span></div>' +
-            '<div class="dk-name">' + esc(a.name) + (a.people > 1 ? ' <span class="dk-meta">· ' + a.people + ' people</span>' : '') + '</div>' +
-            '<div class="dk-svcs"><span>' + esc(a.service.name) + ' · ' + a.service.mins + 'm' + pkg + '</span>' +
-                a.addons.map(function (x) { if (x.topup) return '<span>+ upgrade difference</span>'; return '<span>+ ' + esc(x.name) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (r) { return r.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') + '</span>'; }).join('') + '</div>' +
-            '<div class="dk-meta">' + (th ? esc(th) : '<span class="dk-pill p-need">No therapist yet</span>') + (a.resource_id && RES[a.resource_id] ? ' · ' + esc(RES[a.resource_id].name) : '') + '</div>' +
-            '<div class="dk-pills">' + payPill(a) + (a.group && a.group_size > 1 ? '<span class="dk-pill p-src">Group of ' + a.group_size + '</span>' : '') + '</div>' +
-            (na ? '<button type="button" class="dk-btn ' + na.cls + '" data-go="' + na.k + '" data-id="' + a.id + '">' + na.l + '</button>' : '') +
-            '</article>';
-    }
     // Checked in == status 'approved' or later (see stepIdx in renderDrawer).
     // A service that hasn't reached that yet is still waiting its turn.
     function isCheckedInOrDone(a) { return a.status === 'approved' || a.status === 'completed'; }
-    function groupCard(list, stripe) {
-        var names = list.map(function (a) { return a.name; }).filter(function (n, i, arr) { return arr.indexOf(n) === i; });
-        // Owed by everyone on the card, including a guest's services already
-        // done but paid together with their last one.
-        var seen = {}, due = 0;
-        list.concat.apply(list, list.map(sibsDone)).forEach(function (a) { if (seen[a.id]) return; seen[a.id] = true; due += a.rate_type === 'influencer' ? 0 : a.bill.due; });
-        var times = list.map(function (a) { return tm(a.when); }).filter(function (t, i, arr) { return arr.indexOf(t) === i; });
-        // One guest, several services booked together (Scenario 1): bucket
-        // by name, earliest service in a bucket is "main" and drives that
-        // bucket's own check-in/status; the rest list as waiting their turn,
-        // removable with ✕ until started, opened individually once it's
-        // their turn (same drawer every other booking uses).
-        var buckets = [], byName = {};
-        list.forEach(function (a) {
-            if (!byName[a.name]) { byName[a.name] = { name: a.name, items: [] }; buckets.push(byName[a.name]); }
-            byName[a.name].items.push(a);
-        });
-        return '<article class="dk-card dk-gcard" style="--stripe:' + stripe + '">' +
-            '<div class="dk-ctop"><span class="dk-time">' + times.join(' · ') + '</span><span class="dk-pill p-src">' + esc(list[0].source) + '</span></div>' +
-            '<div class="dk-name">' + esc(names.join(' & ')) + (list[0].group_size > 1 ? ' <span class="dk-meta">· group of ' + list[0].group_size + '</span>' : '') + '</div>' +
-            '<div class="dk-grows">' + buckets.map(function (bk) {
-                bk.items.sort(function (x, y) { return x.when < y.when ? -1 : x.when > y.when ? 1 : 0; });
-                var main = bk.items[0], waiting = bk.items.slice(1), done = sibsDone(main);
-                var na = nextAction(main), th = therNames(main), inVisit = guestIn(main);
-                var pkg = isPkg(main) ? ' <span class="dk-pill p-pkg">' + main.sessions.filter(function (s) { return s.status === 'completed'; }).length + '/' + main.sessions.length + '</span>' : '';
-                return '<div class="dk-grow' + (S.open === main.id ? ' sel' : '') + '" data-id="' + main.id + '" tabindex="0">' +
-                    '<div class="dk-grow-top"><b>' + esc(main.name) + '</b>' + (inVisit ? '<span class="dk-pill p-paid">Customer checked in</span>' : (times.length > 1 ? '<span class="dk-meta">' + tm(main.when) + '</span>' : '')) + '</div>' +
-                    (done.length ? '<div class="dk-sess">' + done.map(function (w) {
-                        return '<div class="dk-srow" data-id="' + w.id + '" tabindex="0"><span class="dk-dot done">✓</span><span>' + esc(w.service.name) + ' — ' + peso(w.service.price) + '<small>Done · ' + tm(w.when) + '</small></span></div>';
-                    }).join('') + '</div>' : '') +
-                    '<div class="dk-svcs"><span>' + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + (main.status === 'approved' && (waiting.length || done.length) ? ' <small>· in session · ' + tm(main.when) + '</small>' : (waiting.length ? ' <small>· main service</small>' : '')) + '</span>' +
-                        main.addons.map(function (x) { return '<span>+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + '</span>'; }).join('') + '</div>' +
-                    '<div class="dk-meta">' + (th ? esc(th) : (main.service.med ? 'Doctor' : '<span class="dk-pill p-need">No therapist yet</span>')) + (main.resource_id && RES[main.resource_id] ? ' · ' + esc(RES[main.resource_id].name) : '') + '</div>' +
-                    '<div class="dk-pills">' + payPill(main) + '</div>' +
-                    (waiting.length ? '<div class="dk-sess">' + waiting.map(function (w) {
-                        var wdone = w.status === 'completed', inSession = isCheckedInOrDone(w) && !wdone;
-                        var label = wdone ? 'Done' : inSession ? 'In session' : (inVisit ? 'Next · ' + tm(w.when) + ' · starts after ' + esc(main.service.name) : 'Waiting its turn · ' + tm(w.when));
-                        var dot = wdone ? 'done' : inSession ? 'in' : '';
-                        return '<div class="dk-srow" data-id="' + w.id + '" tabindex="0"><span class="dk-dot ' + dot + '">' + (wdone ? '✓' : inSession ? '●' : '') + '</span>' +
-                            '<span>' + esc(w.service.name) + ' — ' + peso(w.service.price) + '<small>' + label + '</small></span>' +
-                            (!isCheckedInOrDone(w) && !inVisit ? '<button type="button" class="dk-btn danger" data-rmwait="' + w.id + '">✕</button>' : '') +
-                            '</div>';
-                    }).join('') + '</div>' : '') +
-                    (na ? '<button type="button" class="dk-btn ' + na.cls + '" data-go="' + na.k + '" data-id="' + main.id + '">' + na.l + '</button>' : '') +
-                    '</div>';
-            }).join('') + '</div>' +
-            (due > 0 ? '<div class="dk-meta">' + (list[0].group_size > 1 ? 'Group still to collect: <b>' + peso(due) + '</b> · use <b>Pay for group</b> in any guest\'s panel'
-                : 'Still to collect: <b>' + peso(due) + '</b> · all services are paid together') + '</div>' : '') +
-            '</article>';
-    }
     // ── Completed (last N days, newest first, by day; open a row for Undo) ──
     function renderDone() {
         var q = S.q;
