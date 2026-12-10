@@ -308,6 +308,7 @@ function render_appt_day_list_html(mysqli $conn, string $date_str): string {
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date_str)) $date_str = date('Y-m-d');
 
     $stmt = $conn->prepare("SELECT a.appointment_date, a.status, a.advance_payment, a.advance_payment_method,
+            o.id AS order_id,
             COALESCE(u.full_name, 'Unknown customer') AS full_name,
             COALESCE(s.name, 'Unknown service') AS service_name, IFNULL(s.is_medical, 0) AS is_medical,
             (SELECT GROUP_CONCAT(DISTINCT t.full_name SEPARATOR ', ')
@@ -317,12 +318,26 @@ function render_appt_day_list_html(mysqli $conn, string $date_str): string {
         FROM appointments a
         LEFT JOIN users u ON a.user_id = u.id
         LEFT JOIN services s ON a.service_id = s.id
+        LEFT JOIN order_items oi ON oi.id = a.order_item_id
+        LEFT JOIN orders o ON o.id = oi.order_id
         WHERE DATE(a.appointment_date) = ?
         ORDER BY a.appointment_date ASC");
     $stmt->bind_param("s", $date_str);
     $stmt->execute();
     $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
+
+    $manual_pay = [];
+    $order_ids = array_values(array_unique(array_filter(array_map(fn($r) => (int)($r['order_id'] ?? 0), $rows))));
+    if ($order_ids) {
+        ensure_manual_payments_table($conn);
+        foreach ($conn->query("SELECT * FROM manual_payments WHERE order_id IN (" . implode(',', $order_ids) . ") ORDER BY id")->fetch_all(MYSQLI_ASSOC) as $m) {
+            $manual_pay[(int)$m['order_id']] = [
+                'amount' => (float)$m['amount'], 'kind' => $m['kind'], 'status' => $m['status'],
+                'received' => $m['amount_received'] !== null ? (float)$m['amount_received'] : null,
+            ];
+        }
+    }
 
     $is_future_or_today = $date_str >= date('Y-m-d');
 
@@ -343,6 +358,14 @@ function render_appt_day_list_html(mysqli $conn, string $date_str): string {
                 <div style="font-size:0.68rem;color:var(--green);font-weight:700;margin-top:0.15rem;">
                     &#8369;<?php echo number_format((float)$a['advance_payment'], (float)$a['advance_payment'] % 1 ? 2 : 0); ?> advance paid
                     (<?php echo htmlspecialchars(ucfirst($a['advance_payment_method'] ?: 'cash')); ?>)
+                </div>
+                <?php endif;
+                $gp = $manual_pay[(int)($a['order_id'] ?? 0)] ?? null;
+                if ($gp && (float)$gp['amount'] > 0): ?>
+                <div style="font-size:0.68rem;font-weight:700;margin-top:0.15rem;color:<?php echo $gp['status'] === 'verified' ? 'var(--green)' : 'var(--gold)'; ?>;">
+                    &#8369;<?php echo number_format((float)$gp['amount'], (float)$gp['amount'] % 1 ? 2 : 0); ?>
+                    <?php echo $gp['kind'] === 'full' ? 'full payment' : 'advance'; ?> via GCash
+                    <?php if ($gp['status'] === 'pending'): ?>(pending verification)<?php elseif ($gp['status'] === 'rejected'): ?>(rejected)<?php else: ?>(verified)<?php endif; ?>
                 </div>
                 <?php endif; ?>
             </div>
