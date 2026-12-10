@@ -905,12 +905,10 @@ require_once 'admin_header.php';
 })();
 </script>
 
-<div id="resourceGridContainer" style="margin-bottom:1.5rem;"><?php require_once __DIR__ . '/_resource_grid.php'; echo render_resource_grid_html($conn, true); ?></div>
-<?php include __DIR__ . '/_resource_grid_js.php'; ?>
 <?php
-// A click on a booking in the grid opens the Appointments panel, centered
-// (same panel and actions as appointments.php; see _appt_desk.php).
-$DESK_MODAL = true;
+// Booking Board: the same desk view as appointments.php's default page,
+// embedded here so the Dashboard shows live bookings as a table instead of
+// the old Live Resource Grid timeline.
 require __DIR__ . '/_appt_desk.php';
 ?>
 
