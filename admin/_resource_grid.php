@@ -41,8 +41,14 @@ function _resource_grid_self_heal(mysqli $conn): void {
 // panel (window.openApptPanel, see _appt_desk.php), today's done services
 // show too, and a customer's several services from one booking are marked
 // 1/2, 2/2 and light up together.
-function render_resource_grid_html(mysqli $conn, bool $interactive = false): string {
+// $date: which day to show (Y-m-d). Defaults to today. Only today gets the
+// "now" line; the Prev/Next/Today day nav only renders when $interactive,
+// since only the Dashboard embed wires it up to the AJAX refresh below.
+function render_resource_grid_html(mysqli $conn, bool $interactive = false, ?string $date = null): string {
     _resource_grid_self_heal($conn);
+
+    $date_str = ($date && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) ? $date : date('Y-m-d');
+    $is_today = ($date_str === date('Y-m-d'));
 
     $type_labels = ['room' => 'Room', 'chair' => 'Chair', 'head_spa' => 'Head Spa'];
 
@@ -59,7 +65,7 @@ function render_resource_grid_html(mysqli $conn, bool $interactive = false): str
     }
 
     $statuses = "'" . implode("','", array_merge(RESOURCE_OCCUPYING_STATUSES, $interactive ? ['completed'] : [])) . "'";
-    $occ_rows = $conn->query("
+    $occ_stmt = $conn->prepare("
         SELECT a.id, a.resource_id, a.appointment_date,
                COALESCE(a.duration_minutes, s.session_time, 60) AS eff_duration,
                s.name AS service_name,
@@ -75,12 +81,16 @@ function render_resource_grid_html(mysqli $conn, bool $interactive = false): str
         LEFT JOIN users u ON u.id = a.user_id
         WHERE a.resource_id IS NOT NULL
           AND a.status IN ($statuses)
-          AND DATE(a.appointment_date) = CURDATE()
+          AND DATE(a.appointment_date) = ?
         GROUP BY a.id
-    ")->fetch_all(MYSQLI_ASSOC);
+    ");
+    $occ_stmt->bind_param("s", $date_str);
+    $occ_stmt->execute();
+    $occ_rows = $occ_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $occ_stmt->close();
 
     $px_per_min   = RESOURCE_GRID_PX_PER_MIN;
-    $window_start = strtotime(date('Y-m-d') . ' ' . RESOURCE_GRID_START_HOUR . ':00:00');
+    $window_start = strtotime($date_str . ' ' . RESOURCE_GRID_START_HOUR . ':00:00');
     $window_mins  = (RESOURCE_GRID_END_HOUR - RESOURCE_GRID_START_HOUR) * 60;
     $total_height = $window_mins * $px_per_min;
 
@@ -172,17 +182,27 @@ function render_resource_grid_html(mysqli $conn, bool $interactive = false): str
     // "Now" line — only meaningful within today's displayed window.
     $now_ts  = time();
     $now_top = null;
-    if ($now_ts >= $window_start && $now_ts < $window_start + $window_mins * 60) {
+    if ($is_today && $now_ts >= $window_start && $now_ts < $window_start + $window_mins * 60) {
         $now_top = (int)round((($now_ts - $window_start) / 60) * $px_per_min);
     }
 
     $viewport_max_h = 640; // scrollable viewport; full day is $total_height tall
+    $prev_date = date('Y-m-d', strtotime($date_str . ' -1 day'));
+    $next_date = date('Y-m-d', strtotime($date_str . ' +1 day'));
 
     ob_start();
     ?>
-    <div class="panel">
-        <div class="panel-header">
-            <span class="panel-title">Live Resource Grid — <?php echo date('F j, Y'); ?></span>
+    <div class="panel" id="resourceGridPanel" data-date="<?php echo $date_str; ?>">
+        <div class="panel-header" style="flex-wrap:wrap;gap:0.5rem;">
+            <span class="panel-title">Live Resource Grid — <?php echo date('F j, Y', strtotime($date_str)); ?><?php if ($is_today): ?> <span style="font-size:0.68rem;font-weight:700;color:var(--gold);background:rgba(184,134,59,0.12);border-radius:20px;padding:0.1rem 0.5rem;margin-left:0.3rem;">Today</span><?php endif; ?></span>
+            <?php if ($interactive): ?>
+            <div style="display:flex;align-items:center;gap:0.4rem;margin-left:auto;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="rgNavDate('<?php echo $prev_date; ?>')" title="Previous day">&lsaquo;</button>
+                <input type="date" value="<?php echo $date_str; ?>" onchange="rgNavDate(this.value)" style="padding:0.3rem 0.5rem;border:1px solid var(--border2);border-radius:7px;background:var(--bg3);color:var(--brown);font-size:0.78rem;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="rgNavDate('<?php echo $next_date; ?>')" title="Next day">&rsaquo;</button>
+                <?php if (!$is_today): ?><button type="button" class="btn btn-secondary btn-sm" onclick="rgNavDate('<?php echo date('Y-m-d'); ?>')">Today</button><?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
         <div style="overflow-x:auto;">
             <div style="min-width:<?php echo 80 + count($resources) * 150; ?>px;">
@@ -255,6 +275,30 @@ function render_resource_grid_html(mysqli $conn, bool $interactive = false): str
             </div>
         </div>
     </div>
+    <?php if ($interactive): ?>
+    <script>
+    if (!window.__rgNavInit) {
+        window.__rgNavInit = true;
+        window.rgNavDate = function (dateStr) {
+            var container = document.getElementById('resourceGridContainer');
+            if (!container) return;
+            fetch('resource_grid_ajax.php?interactive=1&date=' + encodeURIComponent(dateStr), { credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
+                .then(function (html) { container.innerHTML = html; })
+                .catch(function () { /* silently skip on network error */ });
+        };
+        // Keep today's grid current; stop (and don't restart) once the
+        // staff member navigates to another day.
+        (function poll() {
+            var panel = document.getElementById('resourceGridPanel');
+            if (panel && panel.dataset.date === '<?php echo date('Y-m-d'); ?>' && !document.hidden) {
+                window.rgNavDate(panel.dataset.date);
+            }
+            setTimeout(poll, 45000);
+        }());
+    }
+    </script>
+    <?php endif; ?>
     <?php
     return ob_get_clean();
 }
