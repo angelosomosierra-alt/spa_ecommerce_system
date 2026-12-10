@@ -307,7 +307,7 @@ function render_appt_day_list_html(mysqli $conn, string $date_str): string {
     service_is_medical($conn, 0); // makes sure services.is_medical exists
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date_str)) $date_str = date('Y-m-d');
 
-    $stmt = $conn->prepare("SELECT a.appointment_date, a.status,
+    $stmt = $conn->prepare("SELECT a.appointment_date, a.status, a.advance_payment, a.advance_payment_method,
             COALESCE(u.full_name, 'Unknown customer') AS full_name,
             COALESCE(s.name, 'Unknown service') AS service_name, IFNULL(s.is_medical, 0) AS is_medical,
             (SELECT GROUP_CONCAT(DISTINCT t.full_name SEPARATOR ', ')
@@ -339,6 +339,12 @@ function render_appt_day_list_html(mysqli $conn, string $date_str): string {
                 <div style="font-size:0.82rem;font-weight:600;color:var(--brown);"><?php echo htmlspecialchars($a['full_name']); ?></div>
                 <div style="font-size:0.72rem;color:var(--gray);"><?php echo htmlspecialchars($a['service_name']); ?></div>
                 <div style="font-size:0.68rem;color:var(--gray);"><?php echo htmlspecialchars($a['therapist_names'] ?: (!empty($a['is_medical']) ? 'Doctor' : 'Unassigned')); ?></div>
+                <?php if ((float)$a['advance_payment'] > 0): ?>
+                <div style="font-size:0.68rem;color:var(--green);font-weight:700;margin-top:0.15rem;">
+                    &#8369;<?php echo number_format((float)$a['advance_payment'], (float)$a['advance_payment'] % 1 ? 2 : 0); ?> advance paid
+                    (<?php echo htmlspecialchars(ucfirst($a['advance_payment_method'] ?: 'cash')); ?>)
+                </div>
+                <?php endif; ?>
             </div>
             <span class="badge badge-<?php echo $a['status']; ?>"><?php echo ucfirst($a['status']); ?></span>
         </div>

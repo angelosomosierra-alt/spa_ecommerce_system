@@ -761,7 +761,15 @@ function ensure_commission_events_view($conn): void {
 const RESOURCE_OCCUPYING_STATUSES = ['pending', 'assigned', 'approved'];
 
 function ensure_service_resources_capacity_column($conn): void {
+    $had_it = $conn->query("SHOW COLUMNS FROM service_resources LIKE 'capacity'")->num_rows > 0;
     $conn->query("ALTER TABLE service_resources ADD COLUMN IF NOT EXISTS capacity INT NOT NULL DEFAULT 1");
+    if (!$had_it) {
+        // A room holds 2 people at once (Room 1-4; Couples Room is one of
+        // these by another name) -- the column's own DEFAULT 1 only covers
+        // chairs/head spa correctly, so rooms need this one-time backfill
+        // the moment the column is first created on a given database.
+        $conn->query("UPDATE service_resources SET capacity = 2 WHERE type = 'room'");
+    }
 }
 
 /**
