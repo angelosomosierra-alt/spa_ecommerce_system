@@ -235,9 +235,10 @@ $DESK_MODAL = !empty($DESK_MODAL);
     function discNeedsValue(d) { return (d.disc === 'voucher' || d.disc === 'celebration') && !(parseFloat(d.dv) > 0); }
 
     var LANES = [
-        { k: 'pending',   l: 'Needs therapist', s: 'Online bookings to confirm', c: 'var(--red)' },
-        { k: 'assigned',  l: 'Booked',          s: 'Waiting for the customer',   c: '#2f63b8' },
-        { k: 'approved',  l: 'In service',      s: 'Checked in',                 c: 'var(--green)' }
+        { k: 'pending',   l: 'Pending',  s: 'Online bookings to confirm', c: 'var(--amber)' },
+        { k: 'assigned',  l: 'Approved', s: 'Waiting for the customer',   c: '#2f63b8' },
+        { k: 'approved',  l: 'Ongoing',  s: 'Checked in',                 c: '#7c5cbf' },
+        { k: 'completed', l: 'Complete', s: 'Done',                       c: 'var(--green)' }
     ];
     var D = null, TH = {}, RES = {};
     var S = { q: '', open: null, panel: null, busy: false, doneDays: 7, todayOnly: false, unpaidOnly: false };
@@ -370,7 +371,9 @@ $DESK_MODAL = !empty($DESK_MODAL);
     function buildRows() {
         var q = S.q;
         var list = D.appointments.filter(function (a) {
-            if (['pending', 'assigned', 'approved'].indexOf(laneOf(a)) < 0) return false;
+            var ln = laneOf(a);
+            if (ln === 'completed') { if (String(a.when).slice(0, 10) !== D.today) return false; }
+            else if (['pending', 'assigned', 'approved'].indexOf(ln) < 0) return false;
             if (S.todayOnly && String(a.when).slice(0, 10) > D.today) return false;
             if (S.unpaidOnly && !(a.bill.due > 0.005)) return false;
             if (!q) return true;
@@ -408,7 +411,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
     // assign_person_slot / assign_package_component_therapist /
     // assign_extra_therapist), just rendered in the table row.
     function rowSlotsHtml(a) {
-        if (a.service.med) return '';
+        if (a.service.med || a.status === 'completed') return '';
         var html = '';
         for (var n = 1; n <= a.people; n++) {
             html += '<div class="dk-rsel">' + (a.people > 1 ? '<small>Person ' + n + '</small>' : '') + therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '" data-aid="' + a.id + '"', a.status === 'pending') + '</div>';
@@ -423,17 +426,24 @@ $DESK_MODAL = !empty($DESK_MODAL);
         return html;
     }
     function rowAddonSelect(a, x, xi) {
-        if (x.topup || x.med) return '';
+        if (x.topup || x.med || a.status === 'completed') return '';
         return '<div class="dk-rsel"><small>' + esc(x.name) + '</small>' + therSelect(x.qual, x.rows[0].therapist_id, 'data-xth="' + xi + '" data-aid="' + a.id + '"', a.status === 'pending') + '</div>';
+    }
+    function rowAddonRemovable(a, x) {
+        return !x.topup && !x.rows.some(function (r) { return r.paid || r.status === 'completed'; });
     }
     function tableRow(r) {
         var main = r.main, waiting = r.waiting, done = r.done, L = laneInfo(laneOf(main));
         var inVisit = guestIn(main);
         var na = nextAction(main);
         var pkg = isPkg(main) ? ' <span class="dk-pill p-pkg">' + main.sessions.filter(function (s) { return s.status === 'completed'; }).length + '/' + main.sessions.length + '</span>' : '';
+        var locked = main.status === 'completed';
         var svcHtml = '<div class="dk-svcmain" data-id="' + main.id + '">' + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + '</div>' +
             rowSlotsHtml(main) +
-            main.addons.map(function (x, xi) { return '<div class="dk-svcsub">+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') + '</div>' + rowAddonSelect(main, x, xi); }).join('') +
+            main.addons.map(function (x, xi) {
+                return '<div class="dk-svcsub">+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') +
+                    (!locked && rowAddonRemovable(main, x) ? ' <button type="button" class="dk-btn danger" data-rmaddon="' + xi + '" data-aid="' + main.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>' + rowAddonSelect(main, x, xi);
+            }).join('') +
             (main.resource_id && RES[main.resource_id] ? '<div class="dk-svcsub">' + esc(RES[main.resource_id].name) + '</div>' : '') +
             done.map(function (w) { return '<div class="dk-svcsub done" data-id="' + w.id + '">✓ ' + esc(w.service.name) + ' · ' + peso(w.service.price) + '</div>'; }).join('') +
             waiting.map(function (w) {
@@ -441,11 +451,12 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 var label = wdone ? 'Done' : inSession ? 'In session' : (inVisit ? 'Next · ' + tm(w.when) : 'Waiting · ' + tm(w.when));
                 return '<div class="dk-svcsub wait" data-id="' + w.id + '">' + esc(w.service.name) + ' · ' + label +
                     (!isCheckedInOrDone(w) && !inVisit ? ' <button type="button" class="dk-btn danger" data-rmwait="' + w.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>';
-            }).join('');
+            }).join('') +
+            (!locked && canAdd(main) && !isPkg(main) ? '<button type="button" class="dk-btn sm" data-open="add" data-id="' + main.id + '" style="margin-top:4px;">+ Add service</button>' : '');
         var oweExtra = waiting.concat(done).reduce(function (t, x) { return t + (x.rate_type === 'influencer' ? 0 : x.bill.due); }, 0);
         var totalDue = main.bill.due + oweExtra;
         var payGo = main.status === 'assigned' ? 'checkin' : 'complete';
-        var payBtn = totalDue > 0.005 ? '<button type="button" class="dk-btn primary sm" data-open="' + (r.groupSize ? 'pay_group' : payGo) + '" data-id="' + main.id + '">' + (r.groupSize ? 'Pay for group ' : 'Pay ') + pesoS(totalDue) + '</button>' : '';
+        var payBtn = !locked && totalDue > 0.005 ? '<button type="button" class="dk-btn primary sm" data-open="' + (r.groupSize ? 'pay_group' : payGo) + '" data-id="' + main.id + '">' + (r.groupSize ? 'Pay for group ' : 'Pay ') + pesoS(totalDue) + '</button>' : '';
         var statusPill = na
             ? '<span class="dk-pill dk-statuspill" data-open="' + na.k + '" data-id="' + main.id + '" style="background:rgba(0,0,0,0.06);color:' + L.c + ';" title="' + esc(na.l) + '">' + esc(L.l) + ' →</span>'
             : '<span class="dk-pill" style="background:rgba(0,0,0,0.06);color:' + L.c + ';">' + esc(L.l) + '</span>';
@@ -457,10 +468,10 @@ $DESK_MODAL = !empty($DESK_MODAL);
             '<td>' + statusPill + '</td>' +
             '<td>' + payPill(main) + (payBtn ? '<div style="margin-top:4px;">' + payBtn + '</div>' : '') + '</td>' +
             '<td class="dk-tamt">' + peso(main.bill.order_total + main.bill.addons) + (totalDue > 0.005 ? '<small>due ' + pesoS(totalDue) + '</small>' : '') + '</td>' +
-            '<td><details class="dk-kebab"><summary>⋯</summary><div class="dk-kmenu">' +
+            '<td>' + (locked ? '' : '<details class="dk-kebab"><summary>⋯</summary><div class="dk-kmenu">' +
                 '<button type="button" data-open="reschedule" data-id="' + main.id + '">Reschedule</button>' +
                 '<button type="button" data-open="cancel" data-id="' + main.id + '">Cancel booking</button>' +
-                '</div></details></td>' +
+                '</div></details>') + '</td>' +
             '</tr>';
     }
     function groupSizeTag(n) { return n ? ' <span class="dk-pill p-src" title="Booked together">👥 of ' + n + '</span>' : ''; }
@@ -489,7 +500,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
             (rows.length ? body : '<tr><td colspan="8" class="dk-empty">Nothing here.</td></tr>') + '</tbody></table>';
         var root = $('dkBoard');
         root.querySelectorAll('.dk-trow[data-id], .dk-svcsub[data-id], .dk-svcmain[data-id]').forEach(function (c) {
-            c.onclick = function (e) { if (e.target.closest('[data-open], [data-rmwait], select, details')) return; e.stopPropagation(); openDrawer(+c.dataset.id); };
+            c.onclick = function (e) { if (e.target.closest('[data-open], [data-rmwait], [data-rmaddon], select, details')) return; e.stopPropagation(); openDrawer(+c.dataset.id); };
             c.onkeydown = function (e) { if (e.key === 'Enter' && e.target === c) openDrawer(+c.dataset.id); };
         });
         root.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var d = e.target.closest('details'); if (d) d.open = false; openDrawer(+b.dataset.id, b.dataset.open); }; });
@@ -497,6 +508,13 @@ $DESK_MODAL = !empty($DESK_MODAL);
             e.stopPropagation();
             if (!confirm('Remove this service? The customer no longer wants it.')) return;
             post('cancel', +b.dataset.rmwait, { cancel_reason: 'Removed before it started' });
+        }; });
+        root.querySelectorAll('[data-rmaddon]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            if (!confirm('Remove this add-on?')) return;
+            var a = byId(+b.dataset.aid); if (!a) return;
+            var rows = a.addons[+b.dataset.rmaddon].rows, chain = Promise.resolve();
+            rows.forEach(function (row) { chain = chain.then(function () { return post('remove_extra_service', a.id, { extra_id: row.id }, true); }); });
         }; });
         // Inline per-service therapist selects, same posts the drawer uses.
         root.querySelectorAll('[data-slot]').forEach(function (s) {
@@ -577,6 +595,11 @@ $DESK_MODAL = !empty($DESK_MODAL);
         if (panel === 'cancel') S.cancelling = true;
         if (panel === 'pay_group') S.grp = true;
         renderBoard(); renderDrawer(); $('dkDrawer').hidden = false; $('dkScrim').hidden = false;
+        if (panel === 'add') {
+            S.add = { q: '', svc: null, di: 0, th: '', person: 'Person 1' };
+            renderDrawer();
+            loadCat().then(function () { if (S.add) { renderDrawer(); var q = $('dkAddQ'); if (q) q.focus(); } });
+        }
     }
     function closeDrawer() {
         S.open = null; S.pin = ''; $('dkDrawer').hidden = true; $('dkScrim').hidden = true; if (D) renderBoard();
