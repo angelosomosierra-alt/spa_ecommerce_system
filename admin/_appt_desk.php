@@ -136,6 +136,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-kmenu button { border:0; background:none; text-align:left; padding:0.5rem 0.75rem; font:inherit; font-size:0.8rem; color:var(--brown); cursor:pointer; }
 .dk-kmenu button:hover { background:var(--bg3); }
 .dk-vform { padding:0.4rem 0.75rem 0.6rem; display:flex; flex-direction:column; gap:0.3rem; min-width:220px; }
+.dk-vform[hidden] { display:none; }
 .dk-vform select, .dk-vform input { font:inherit; font-size:0.78rem; padding:0.35rem 0.5rem; border:1px solid var(--border2); border-radius:7px; background:#fff; color:var(--brown); }
 .dk-vform .dk-payv { border:1px solid var(--gold); background:#fff; color:var(--brown); border-radius:7px; padding:0.25rem 0.5rem; font-size:0.74rem; font-weight:700; cursor:pointer; margin:2px 3px 0 0; }
 .dk-vform .dk-payv:hover { background:var(--rust); border-color:var(--rust); color:#fff; }
