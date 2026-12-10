@@ -1038,7 +1038,7 @@ function ensure_service_package_components_table($conn): void {
 // result as the signal to fall back to the normal single-rate commission calc.
 function get_package_components($conn, int $package_service_id): array {
     ensure_service_package_components_table($conn);
-    $stmt = $conn->prepare("SELECT spc.component_service_id, s.name, s.price
+    $stmt = $conn->prepare("SELECT spc.component_service_id, s.name, s.price, s.session_time
                              FROM service_package_components spc
                              JOIN services s ON s.id = spc.component_service_id
                              WHERE spc.package_service_id = ?
@@ -1158,6 +1158,47 @@ function get_booking_qualified_therapist_ids($conn, int $service_id): array {
     }
 
     return array_values(array_unique(array_merge($generalists, $intersection)));
+}
+
+/**
+ * Is $therapist_id already booked somewhere else during [$appointment_date,
+ * $appointment_date + $duration_minutes), including the home-service travel
+ * buffer? Same overlap window used by appointments.php's reassign-therapist
+ * check — kept here so every place that assigns a therapist (person slots,
+ * package components, extra services) can reuse the identical rule instead
+ * of silently allowing a double-booking. Returns a ready-to-show message, or
+ * null when the therapist is free.
+ */
+function check_therapist_time_conflict($conn, int $therapist_id, string $appointment_date, int $duration_minutes, string $service_type, int $exclude_appt_id): ?string {
+    if ($therapist_id <= 0) return null;
+    $buffer   = ($service_type === 'home') ? 30 : 0;
+    $end_mins = max(1, $duration_minutes) + $buffer;
+
+    $conf = $conn->prepare("
+        SELECT COUNT(*) AS cnt
+        FROM appointment_therapists at2
+        JOIN appointments a2 ON at2.appointment_id = a2.id
+        JOIN services     s2 ON a2.service_id = s2.id
+        WHERE at2.therapist_id = ?
+          AND a2.id     != ?
+          AND a2.status IN ('approved','assigned','pending')
+          AND (a2.appointment_date - INTERVAL IF(a2.service_type='home',30,0) MINUTE)
+                < (? + INTERVAL ? MINUTE)
+          AND (a2.appointment_date + INTERVAL (s2.session_time * IFNULL(at2.people_handled,1) + IF(a2.service_type='home',30,0)) MINUTE)
+                > (? - INTERVAL ? MINUTE)
+    ");
+    $conf->bind_param("iisisi",
+        $therapist_id, $exclude_appt_id,
+        $appointment_date, $end_mins,
+        $appointment_date, $buffer
+    );
+    $conf->execute();
+    $cnt = (int)$conf->get_result()->fetch_assoc()['cnt']; $conf->close();
+    if ($cnt <= 0) return null;
+
+    $t_end   = date('h:i A', strtotime($appointment_date . ' +' . $end_mins . ' minutes'));
+    $t_start = date('h:i A', strtotime($appointment_date . ' -' . $buffer . ' minutes'));
+    return "Therapist is already booked during {$t_start}–{$t_end}" . ($buffer ? " (incl. travel buffer)" : "") . ".";
 }
 
 // Which of the Daily Report's four commission-rate columns (30/20/15/25%)

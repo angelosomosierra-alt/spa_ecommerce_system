@@ -2230,6 +2230,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     $slot_qualified_ids = get_booking_qualified_therapist_ids($conn, $slot_svc_id);
                     // override = "pick anyway" for a therapist not trained for it
                     if (empty($_POST['override']) && !in_array($slot_tid, $slot_qualified_ids, true)) $slot_err = 'Therapist is not qualified for this service.';
+                    if (!$slot_err) {
+                        $slot_duration = (int)($appt['duration_minutes'] ?: $appt['service_session_time'] ?: 60);
+                        $slot_conflict = check_therapist_time_conflict($conn, $slot_tid, $appt['appointment_date'], $slot_duration, (string)$appt['service_type'], $appt_id);
+                        if ($slot_conflict) $slot_err = $slot_conflict;
+                    }
                 }
 
                 if ($slot_err) {
@@ -2309,6 +2314,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     if (!in_array($pct_tid, $pct_qualified, true)) {
                         echo json_encode(['success' => false, 'message' => 'Therapist is not qualified for this service.']); exit();
                     }
+                }
+                $pct_comp_row = current(array_filter($pct_components, fn($c) => (int)$c['component_service_id'] === $pct_component)) ?: null;
+                $pct_duration = (int)($pct_comp_row['session_time'] ?? 60) ?: 60;
+                $pct_conflict = check_therapist_time_conflict($conn, $pct_tid, $appt['appointment_date'], $pct_duration, (string)$appt['service_type'], $appt_id);
+                if ($pct_conflict) {
+                    echo json_encode(['success' => false, 'message' => $pct_conflict]); exit();
                 }
             }
 
@@ -2396,6 +2407,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 echo json_encode(['success' => false, 'message' => 'Please select a therapist.']);
                 exit();
             } else {
+                if ($new_tid !== null) {
+                    $aes_svc_q = $conn->prepare("SELECT s.session_time FROM appointment_extra_services aes JOIN services s ON s.id = aes.service_id WHERE aes.id = ? AND aes.appointment_id = ?");
+                    $aes_svc_q->bind_param("ii", $aes_id, $appt_id); $aes_svc_q->execute();
+                    $aes_duration = (int)($aes_svc_q->get_result()->fetch_assoc()['session_time'] ?? 60) ?: 60;
+                    $aes_svc_q->close();
+                    $aes_conflict = check_therapist_time_conflict($conn, $new_tid, $appt['appointment_date'], $aes_duration, (string)$appt['service_type'], $appt_id);
+                    if ($aes_conflict) {
+                        header('Content-Type: application/json');
+                        echo json_encode(['success' => false, 'message' => $aes_conflict]);
+                        exit();
+                    }
+                }
                 if ($new_tid === null) {
                     $aes_upd = $conn->prepare("UPDATE appointment_extra_services SET therapist_id=NULL, therapist_selected=1 WHERE id=? AND appointment_id=?");
                     $aes_upd->bind_param("ii", $aes_id, $appt_id);
@@ -3780,6 +3803,7 @@ $render_card = function(array $a) use ($conn, $on_duty_therapists, $services_by_
                 <?php if ($is_two_session_card): ?><span style="background:rgba(217,70,239,0.1);color:#a21caf;padding:0.1rem 0.4rem;border-radius:20px;font-size:0.64rem;font-weight:700;border:1px solid #e9a4f1;margin-left:0.2rem;" title="Session 2 is nested below — placement follows Session 1's status">2-Session Package</span><?php endif; ?>
                 <?php if ($_has_discount_h): ?><span style="background:#fffbeb;color:#b45309;padding:0.1rem 0.4rem;border-radius:20px;font-size:0.64rem;font-weight:700;border:1px solid #fcd34d;margin-left:0.2rem;" title="Customer requested <?php echo htmlspecialchars($_dlbl_h); ?> discount — verify ID/voucher at check-in"><?php echo htmlspecialchars($_dlbl_h); ?></span><?php endif; ?>
                 <?php if (isset($conflict_appt_ids[$appt_id])): ?><span style="background:#fef3c7;color:#92400e;padding:0.1rem 0.4rem;border-radius:20px;font-size:0.64rem;font-weight:700;border:1px solid #fbbf24;margin-left:0.2rem;animation:pulse 2s infinite;">Conflict</span><?php endif; ?>
+                <?php if (!empty($pm_row['booking_group'])): ?><span title="Booked together with other guests in the same visit" style="background:rgba(61,111,180,0.1);color:#3D6FB4;padding:0.1rem 0.4rem;border-radius:20px;font-size:0.64rem;font-weight:700;border:1px solid rgba(61,111,180,0.35);margin-left:0.2rem;">👥 Group</span><?php endif; ?>
                 <?php if (floatval($a['advance_payment'] ?? 0) > 0): ?><span style="background:rgba(201,106,44,0.12);color:#C96A2C;padding:0.1rem 0.4rem;border-radius:20px;font-size:0.64rem;font-weight:700;margin-left:0.2rem;">Advance: ₱<?php echo number_format(floatval($a['advance_payment']), 2); ?></span><?php endif; ?>
                 <?php if (!empty($a['has_therapist_conflict'])): $_cf_list = json_decode($a['therapist_conflict_details'] ?? '[]', true) ?: []; $_cf_tooltip = htmlspecialchars(implode("\n", array_map(function($_c){ return $_c['customer_name'] . ' — ' . $_c['service_name'] . ' at ' . date('g:i A', strtotime($_c['appointment_date'])); }, $_cf_list))); ?><span title="<?php echo $_cf_tooltip; ?>" style="display:inline-flex;align-items:center;gap:3px;padding:0.1rem 0.4rem;border-radius:20px;background:rgba(220,53,69,0.12);color:#dc3545;font-size:0.64rem;font-weight:600;margin-left:0.2rem;cursor:help;">Therapist Conflict</span><?php endif; ?>
             </p>
