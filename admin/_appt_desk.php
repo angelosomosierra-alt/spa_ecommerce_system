@@ -133,6 +133,8 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-kmenu { position:absolute; right:0; top:30px; background:#fff; border:1px solid var(--border2); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); z-index:5; display:flex; flex-direction:column; min-width:150px; overflow:hidden; }
 .dk-kmenu button { border:0; background:none; text-align:left; padding:0.5rem 0.75rem; font:inherit; font-size:0.8rem; color:var(--brown); cursor:pointer; }
 .dk-kmenu button:hover { background:var(--bg3); }
+.dk-timecell { cursor:pointer; font-weight:800; font-variant-numeric:tabular-nums; }
+.dk-timecell:hover { text-decoration:underline; }
 
 .dk-scrim { position:fixed; inset:0; background:rgba(59,42,26,0.45); z-index:1000; }
 .dk-drawer { position:fixed; top:0; right:0; bottom:0; width:min(580px, 100%); background:#fff; z-index:1001; display:flex; flex-direction:column; box-shadow:-12px 0 40px rgba(0,0,0,0.2); }
@@ -435,18 +437,23 @@ $DESK_MODAL = !empty($DESK_MODAL);
     function rowAddonRemovable(a, x) {
         return !x.topup && !x.rows.some(function (r) { return r.paid || r.status === 'completed'; });
     }
+    var QUICK_PAYS = ['cash', 'gcash', 'maya', 'qrph', 'card'];
     function tableRow(r) {
         var main = r.main, waiting = r.waiting, done = r.done, L = laneInfo(laneOf(main));
         var inVisit = guestIn(main);
         var na = nextAction(main);
         var pkg = isPkg(main) ? ' <span class="dk-pill p-pkg">' + main.sessions.filter(function (s) { return s.status === 'completed'; }).length + '/' + main.sessions.length + '</span>' : '';
         var locked = main.status === 'completed';
+        var products = (main.products || []).map(function (p) {
+            return '<div class="dk-svcsub">' + esc(p.name) + (p.qty > 1 ? ' ×' + p.qty : '') + ' · ' + peso(p.amount) + (p.paid === false ? ' <small>(to collect)</small>' : '') + '</div>';
+        }).join('');
         var svcHtml = '<div class="dk-svcmain" data-id="' + main.id + '">' + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + '</div>' +
             rowSlotsHtml(main) +
             main.addons.map(function (x, xi) {
                 return '<div class="dk-svcsub">+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') +
                     (!locked && rowAddonRemovable(main, x) ? ' <button type="button" class="dk-btn danger" data-rmaddon="' + xi + '" data-aid="' + main.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>' + rowAddonSelect(main, x, xi);
             }).join('') +
+            products +
             (locked && main.resource_id && RES[main.resource_id] ? '<div class="dk-svcsub">' + esc(RES[main.resource_id].name) + '</div>' : '') +
             done.map(function (w) { return '<div class="dk-svcsub done" data-id="' + w.id + '">✓ ' + esc(w.service.name) + ' · ' + peso(w.service.price) + '</div>'; }).join('') +
             waiting.map(function (w) {
@@ -458,13 +465,24 @@ $DESK_MODAL = !empty($DESK_MODAL);
             (!locked && canAdd(main) && !isPkg(main) ? '<button type="button" class="dk-btn sm" data-open="add" data-id="' + main.id + '" style="margin-top:4px;">+ Add service</button>' : '');
         var oweExtra = waiting.concat(done).reduce(function (t, x) { return t + (x.rate_type === 'influencer' ? 0 : x.bill.due); }, 0);
         var totalDue = main.bill.due + oweExtra;
-        var payGo = main.status === 'assigned' ? 'checkin' : 'complete';
-        var payBtn = !locked && totalDue > 0.005 ? '<button type="button" class="dk-btn primary sm" data-open="' + (r.groupSize ? 'pay_group' : payGo) + '" data-id="' + main.id + '">' + (r.groupSize ? 'Pay for group ' : 'Pay ') + pesoS(totalDue) + '</button>' : '';
+        // Payment is only ever collected on a guest's LAST open service (same
+        // rule the drawer's Complete button already follows): an earlier
+        // service in the same visit just finishes and hands off, unpaid.
+        var payBtn = '';
+        if (!locked && totalDue > 0.005 && isLastOpen(main)) {
+            if (r.groupSize) {
+                payBtn = '<button type="button" class="dk-btn primary sm" data-open="pay_group" data-id="' + main.id + '">Pay for group ' + pesoS(totalDue) + '</button>';
+            } else {
+                payBtn = '<details class="dk-kebab dk-paypop"><summary class="dk-btn primary sm">Pay ' + pesoS(totalDue) + '</summary><div class="dk-kmenu">' +
+                    QUICK_PAYS.map(function (m) { return '<button type="button" data-pay="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
+                    '</div></details>';
+            }
+        }
         var statusPill = na
-            ? '<span class="dk-pill dk-statuspill" data-open="' + na.k + '" data-id="' + main.id + '" style="background:rgba(0,0,0,0.06);color:' + L.c + ';" title="' + esc(na.l) + '">' + esc(L.l) + ' →</span>'
+            ? '<span class="dk-pill dk-statuspill" data-statusgo="1" data-id="' + main.id + '" style="background:rgba(0,0,0,0.06);color:' + L.c + ';" title="' + esc(na.l) + '">' + esc(L.l) + ' →</span>'
             : '<span class="dk-pill" style="background:rgba(0,0,0,0.06);color:' + L.c + ';">' + esc(L.l) + '</span>';
         return '<tr class="dk-trow' + (S.open === main.id ? ' sel' : '') + '" data-id="' + main.id + '" tabindex="0" style="--stripe:' + L.c + '">' +
-            '<td>' + tm(main.when) + '</td>' +
+            '<td class="dk-timecell" data-id="' + main.id + '">' + tm(main.when) + '</td>' +
             '<td><b>' + esc(main.name) + '</b>' + (groupSizeTag(r.groupSize)) + '</td>' +
             '<td>' + svcHtml + '</td>' +
             '<td><span class="dk-pill p-src">' + esc(main.source) + '</span></td>' +
@@ -472,12 +490,67 @@ $DESK_MODAL = !empty($DESK_MODAL);
             '<td>' + payPill(main) + (payBtn ? '<div style="margin-top:4px;">' + payBtn + '</div>' : '') + '</td>' +
             '<td class="dk-tamt">' + peso(main.bill.order_total + main.bill.addons) + (totalDue > 0.005 ? '<small>due ' + pesoS(totalDue) + '</small>' : '') + '</td>' +
             '<td>' + (locked ? '' : '<details class="dk-kebab"><summary>⋯</summary><div class="dk-kmenu">' +
+                '<button type="button" data-open="view" data-id="' + main.id + '">View details</button>' +
                 '<button type="button" data-open="reschedule" data-id="' + main.id + '">Reschedule</button>' +
                 '<button type="button" data-open="cancel" data-id="' + main.id + '">Cancel booking</button>' +
                 '</div></details>') + '</td>' +
             '</tr>';
     }
     function groupSizeTag(n) { return n ? ' <span class="dk-pill p-src" title="Booked together">👥 of ' + n + '</span>' : ''; }
+    // One-click status cycling straight from the row's pill: Pending ->
+    // Approved -> Ongoing -> Complete, no drawer. Mirrors the drawer's own
+    // "go" button for the no-extra-info-needed path (same missing()/PIN
+    // checks), but a service that still needs payment can only reach
+    // Complete through the Pay button/popover below, never a bare click.
+    function statusGo(a, na) {
+        var pin = '';
+        if (D.cashier && na.k !== 'approve') {
+            pin = prompt('Enter your 4-digit PIN to continue') || '';
+            if (!/^\d{4}$/.test(pin)) return toast('Enter your 4-digit PIN.', true);
+        }
+        if (na.k === 'approve') {
+            var m = missing(a, false); if (m.length) return toast('Choose a ' + m.join(', ') + ' first.', true);
+            return post('approve_pending', a.id, { resource_id: a.resource_id || '' }, true, true);
+        }
+        if (na.k === 'checkin' || na.k === 'start') {
+            var m2 = missing(a, true); if (m2.length) return toast('Choose a ' + m2.join(', ') + ' first.', true);
+            return post('checkin_appointment', a.id, { pay_choice: 'later', pin: pin }, false, true);
+        }
+        if (na.k === 'complete') {
+            if (!isLastOpen(a)) {
+                var nx = nextOf(a);
+                return post('complete', a.id, { complete_pay_method: a.bill.due > 0 ? 'later' : 'cash', complete_unpaid_billto: '', complete_disc_type: 'none', complete_voucher_type: 'cash', complete_voucher_value: 0, voucher_label: '', celebration_discount: 0, advance_payment: 0, pin: pin }, false, true)
+                    .then(function () { if (nx && !missing(nx, true).length) return post('checkin_appointment', nx.id, { pay_choice: 'later' }, false, true); });
+            }
+            var oweAll = a.bill.due + sibsOwe(a).reduce(function (t, x) { return t + x.bill.due; }, 0);
+            if (oweAll > 0.005) return toast('Settle the remaining balance first (use Pay).', true);
+            return post('complete', a.id, { complete_pay_method: 'cash', complete_unpaid_billto: '', complete_disc_type: 'none', complete_voucher_type: 'cash', complete_voucher_value: 0, voucher_label: '', celebration_discount: 0, advance_payment: 0, pin: pin }, false, true);
+        }
+    }
+    // The row's Pay popover: settle the guest's remaining balance with one
+    // tap on a payment method, through the exact same checkin_appointment /
+    // complete actions (and pay_group-style payGuestThen for a guest's own
+    // earlier unpaid services) the drawer already uses -- just with no
+    // discount applied here (discounts still go through View details).
+    function payNow(a, method) {
+        var pin = '';
+        if (D.cashier) {
+            pin = prompt('Enter your 4-digit PIN to continue') || '';
+            if (!/^\d{4}$/.test(pin)) return toast('Enter your 4-digit PIN.', true);
+        }
+        if (a.status === 'assigned') {
+            if (sibsOwe(a).length) {
+                S.method = method;
+                return payGuestThen(a, function () { return post('checkin_appointment', a.id, { pay_choice: 'later', pin: pin }, false, true); });
+            }
+            return post('checkin_appointment', a.id, { pay_choice: 'now', pay_method: method, discount_type: 'none', voucher_type: 'fixed', voucher_value: 0, voucher_label: '', voucher_scope: 'all', discount_people: 0, pin: pin }, false, true);
+        }
+        if (sibsOwe(a).length) {
+            S.method = method;
+            return payGuestThen(a, function () { return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'none', complete_voucher_type: 'cash', complete_voucher_value: 0, voucher_label: '', celebration_discount: 0, advance_payment: 0, pin: pin }, false, true); });
+        }
+        return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'none', complete_voucher_type: 'cash', complete_voucher_value: 0, voucher_label: '', celebration_discount: 0, advance_payment: 0, pin: pin }, false, true);
+    }
     function renderBoard() {
         var later = D.appointments.filter(function (a) { return a.status !== 'completed' && String(a.when).slice(0, 10) > D.today; }).length;
         $('dkShow').innerHTML =
@@ -502,11 +575,26 @@ $DESK_MODAL = !empty($DESK_MODAL);
         $('dkBoard').innerHTML = '<table class="dk-table"><thead><tr><th>Time</th><th>Client</th><th>Services</th><th>Type</th><th>Status</th><th>Payment</th><th>Amount</th><th></th></tr></thead><tbody>' +
             (rows.length ? body : '<tr><td colspan="8" class="dk-empty">Nothing here.</td></tr>') + '</tbody></table>';
         var root = $('dkBoard');
-        root.querySelectorAll('.dk-trow[data-id], .dk-svcsub[data-id], .dk-svcmain[data-id]').forEach(function (c) {
-            c.onclick = function (e) { if (e.target.closest('[data-open], [data-rmwait], [data-rmaddon], select, details')) return; e.stopPropagation(); openDrawer(+c.dataset.id); };
-            c.onkeydown = function (e) { if (e.key === 'Enter' && e.target === c) openDrawer(+c.dataset.id); };
+        // Only the Time cell opens the drawer -- the rest of the row is its
+        // own controls (selects, status pill, Pay, kebab) and shouldn't
+        // compete with a click-anywhere-to-open-the-drawer behavior.
+        root.querySelectorAll('.dk-timecell[data-id]').forEach(function (c) {
+            c.tabIndex = 0;
+            c.onclick = function (e) { e.stopPropagation(); openDrawer(+c.dataset.id); };
+            c.onkeydown = function (e) { if (e.key === 'Enter') openDrawer(+c.dataset.id); };
         });
         root.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var d = e.target.closest('details'); if (d) d.open = false; openDrawer(+b.dataset.id, b.dataset.open); }; });
+        root.querySelectorAll('[data-statusgo]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var a = byId(+b.dataset.id); if (!a) return;
+            var na = nextAction(a); if (na) statusGo(a, na);
+        }; });
+        root.querySelectorAll('[data-pay]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var d = e.target.closest('details'); if (d) d.open = false;
+            var a = byId(+b.dataset.id); if (!a) return;
+            payNow(a, b.dataset.pay);
+        }; });
         root.querySelectorAll('[data-rmwait]').forEach(function (b) { b.onclick = function (e) {
             e.stopPropagation();
             if (!confirm('Remove this service? The customer no longer wants it.')) return;
