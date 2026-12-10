@@ -604,13 +604,14 @@
             '<div class="big"><span>Total before discounts</span><span>' + peso(total) + '</span></div>' +
             (n ? '<div><span>Everyone done by</span><span>' + fmt(PLAN.end) + '</span></div>' : '');
 
-        // Another day (calendar booking): optional advance payment. Saved on
-        // the appointment; Appointments deducts it from the bill at check-in.
-        var fut = !D.today, sugg = Math.round(total / 2);
-        $('bnDp').hidden = !fut;
-        if (fut) {
+        // Optional advance/down payment, collected now even for a same-day
+        // booking (e.g. paid via GCash before arriving). Saved on the
+        // appointment; Appointments deducts it from the bill at check-in.
+        var sugg = Math.round(total / 2);
+        $('bnDp').hidden = false;
+        {
             var methods = [['cash', 'Cash'], ['gcash', 'GCash'], ['maya', 'Maya'], ['qrph', 'QR Ph'], ['card', 'Card']];
-            $('bnDp').innerHTML = '<p class="bn-ct">Advance payment <span style="text-transform:none;font-weight:600;">(optional)</span></p>' +
+            $('bnDp').innerHTML = '<p class="bn-ct">Payment method &amp; advance payment <span style="text-transform:none;font-weight:600;">(optional)</span></p>' +
                 '<p class="bn-hint">' + (total > 0 ? 'If the customer pays ahead, enter it here. It is deducted from their bill at check-in.' : 'Add a service first.') + '</p>' +
                 '<div style="display:flex;gap:0.4rem;"><input type="number" id="bnDpAmt" min="0" step="0.01" max="' + total + '" placeholder="₱0.00" value="' + esc(S.dp) + '"' + (total > 0 ? '' : ' disabled') + ' aria-label="Advance payment amount">' +
                 (total > 0 ? '<button type="button" class="bn-chip" id="bnDp50" title="Half of the total">50% · ' + pesoShort(sugg) + '</button>' : '') + '</div>' +
@@ -620,9 +621,7 @@
             if ($('bnDp50')) $('bnDp50').onclick = function () { S.dp = String(sugg); $('bnDpAmt').value = sugg; renderMiss(); };
             $('bnDp').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { S.dpm = b.dataset.m; renderBill(); }; });
         }
-        $('bnPayHint').innerHTML = fut
-            ? 'The balance, and any discount (Senior, PWD, Staff, voucher), is collected in <b>Appointments</b> on the day.'
-            : 'Payment and discounts (Senior, PWD, Staff, voucher) are taken in <b>Appointments</b> at check-in or when done. A group can pay together there with <b>Pay for group</b>.';
+        $('bnPayHint').innerHTML = 'The balance, and any discount (Senior, PWD, Staff, voucher), is collected in <b>Appointments</b> at check-in or when done. A group can pay together there with <b>Pay for group</b>.';
         renderMiss();
         subtitle();
     }
@@ -634,7 +633,7 @@
         S.guests.forEach(function (g, gi) { if (!g.items.length) miss.push(gname(g, gi) + ' has no service'); });
         if (PLAN.lines.some(function (ls) { return ls.some(function (L) { return !L.t || !L.r; }); })) miss.push('a service has no free therapist or room that day');
         // The advance is optional, but never more than the bill.
-        var over = !D.today && dpAmount() > total + 0.001;
+        var over = dpAmount() > total + 0.001;
         if ($('bnDpErr')) $('bnDpErr').textContent = over ? 'More than the total (' + peso(total) + ').' : '';
         if (over) miss.push('a smaller advance payment');
         $('bnMiss').textContent = miss.length ? 'Still needed: ' + miss.join(', ') : '';
@@ -694,7 +693,7 @@
         fetch('index.php?ajax=book_now_submit', {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': QB_CSRF },
-            body: new URLSearchParams({ guests: JSON.stringify(guests), date: DAY, dp_amount: D.today ? 0 : dpAmount(), dp_method: S.dpm }).toString()
+            body: new URLSearchParams({ guests: JSON.stringify(guests), date: DAY, dp_amount: dpAmount(), dp_method: S.dpm }).toString()
         })
             .then(function (r) { return r.json(); })
             .then(function (res) {

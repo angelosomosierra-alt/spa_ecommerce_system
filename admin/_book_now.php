@@ -306,11 +306,10 @@ if (!function_exists('book_now_save')) {
  * Everything is re-checked here (price, duration, qualification, duty,
  * clashes) — the planner's choices are suggestions, never trusted as-is.
  *
- * $date: the booking day (today or later). Another day is a reservation: an
- * optional advance payment ($dp = ['amount', 'method']) is spread over the
- * booking's orders as advance_payment, the same fields the old calendar
- * Quick Book used, so the Daily Report counts it today and deducts it on
- * the appointment day.
+ * $date: the booking day (today or later). An optional advance/down payment
+ * ($dp = ['amount', 'method']) is spread over the booking's orders as
+ * advance_payment, the same fields the old calendar Quick Book used, so the
+ * Daily Report counts it today and deducts it on the appointment day.
  */
 function book_now_save(mysqli $conn, array $guests, ?string $date = null, array $dp = []): array {
     if (count($guests) < 1 || count($guests) > 4) return ['ok' => false, 'message' => 'Add between 1 and 4 guests.'];
@@ -473,14 +472,14 @@ function book_now_save(mysqli $conn, array $guests, ?string $date = null, array 
         }
     }
 
-    // Down payment (another day only), spread over the lines with something
-    // to pay in proportion to their price; the last line takes the rounding.
-    // A package session already paid in part keeps that earlier payment as
+    // Down payment, spread over the lines with something to pay in
+    // proportion to their price; the last line takes the rounding. A
+    // package session already paid in part keeps that earlier payment as
     // its advance and takes no share of today's.
     $dp_amount = 0.0; $dp_method = 'cash';
     $dp_lines  = fn($L) => $L['kind'] !== 'session' && $L['pre'] <= 0 && $L['price'] > 0;
     $billable  = array_sum(array_map(fn($L) => $dp_lines($L) ? $L['price'] : 0.0, $lines));
-    if (!$is_today && $billable > 0) {
+    if ($billable > 0) {
         $dp_amount = min($billable, max(0.0, round((float)($dp['amount'] ?? 0), 2)));
         $dp_method = in_array($dp['method'] ?? '', ['cash', 'gcash', 'maya', 'qrph', 'card', 'swiper'], true) ? $dp['method'] : 'cash';
         $left = $dp_amount; $paid_lines = array_keys(array_filter($lines, $dp_lines));
