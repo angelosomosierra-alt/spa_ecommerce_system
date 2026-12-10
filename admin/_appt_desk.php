@@ -411,18 +411,21 @@ $DESK_MODAL = !empty($DESK_MODAL);
     // assign_person_slot / assign_package_component_therapist /
     // assign_extra_therapist), just rendered in the table row.
     function rowSlotsHtml(a) {
-        if (a.service.med || a.status === 'completed') return '';
+        if (a.status === 'completed') return '';
         var html = '';
-        for (var n = 1; n <= a.people; n++) {
-            html += '<div class="dk-rsel">' + (a.people > 1 ? '<small>Person ' + n + '</small>' : '') + therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '" data-aid="' + a.id + '"', a.status === 'pending') + '</div>';
+        if (!a.service.med) {
+            for (var n = 1; n <= a.people; n++) {
+                html += '<div class="dk-rsel">' + (a.people > 1 ? '<small>Person ' + n + '</small>' : '') + therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '" data-aid="' + a.id + '"', a.status === 'pending') + '</div>';
+            }
+            if (a.service.components && a.service.components.length > 1) {
+                a.service.components.forEach(function (c) {
+                    for (var n2 = 1; n2 <= a.people; n2++) {
+                        html += '<div class="dk-rsel"><small>' + esc(c.name) + (a.people > 1 ? ' · p' + n2 : '') + '</small>' + compSelect(a, c, n2).replace('<select ', '<select data-aid="' + a.id + '" ') + '</div>';
+                    }
+                });
+            }
         }
-        if (a.service.components && a.service.components.length > 1) {
-            a.service.components.forEach(function (c) {
-                for (var n = 1; n <= a.people; n++) {
-                    html += '<div class="dk-rsel"><small>' + esc(c.name) + (a.people > 1 ? ' · p' + n : '') + '</small>' + compSelect(a, c, n).replace('<select ', '<select data-aid="' + a.id + '" ') + '</div>';
-                }
-            });
-        }
+        html += '<div class="dk-rsel"><small>Room</small>' + roomSelect(a, 'data-room="1" data-aid="' + a.id + '"') + '</div>';
         return html;
     }
     function rowAddonSelect(a, x, xi) {
@@ -444,7 +447,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 return '<div class="dk-svcsub">+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') +
                     (!locked && rowAddonRemovable(main, x) ? ' <button type="button" class="dk-btn danger" data-rmaddon="' + xi + '" data-aid="' + main.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>' + rowAddonSelect(main, x, xi);
             }).join('') +
-            (main.resource_id && RES[main.resource_id] ? '<div class="dk-svcsub">' + esc(RES[main.resource_id].name) + '</div>' : '') +
+            (locked && main.resource_id && RES[main.resource_id] ? '<div class="dk-svcsub">' + esc(RES[main.resource_id].name) + '</div>' : '') +
             done.map(function (w) { return '<div class="dk-svcsub done" data-id="' + w.id + '">✓ ' + esc(w.service.name) + ' · ' + peso(w.service.price) + '</div>'; }).join('') +
             waiting.map(function (w) {
                 var wdone = w.status === 'completed', inSession = isCheckedInOrDone(w) && !wdone;
@@ -534,6 +537,10 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 rows.forEach(function (row) { chain = chain.then(function () { return post('assign_extra_therapist', a.id, { aes_id: row.id, therapist_id: s.value }, true); }); });
             };
         });
+        root.querySelectorAll('[data-room]').forEach(function (s) {
+            s.onclick = function (e) { e.stopPropagation(); };
+            s.onchange = function () { if (s.value) post('set_resource', +s.dataset.aid, { resource_id: s.value }); };
+        });
         root.querySelectorAll('.dk-kebab').forEach(function (d) {
             d.addEventListener('click', function (e) { e.stopPropagation(); });
             d.addEventListener('toggle', function () { if (d.open) root.querySelectorAll('.dk-kebab').forEach(function (o) { if (o !== d) o.open = false; }); });
@@ -548,7 +555,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
             return '<span class="dk-pill p-paid">Paid in full · GCash</span>' + (b.due > 0 ? '<span class="dk-pill p-unpaid">Add-ons ' + pesoS(b.due) + '</span>' : '');
         }
         if (b.paid && b.due <= 0) return '<span class="dk-pill p-paid">Paid' + (b.method ? ' · ' + esc(b.method) : '') + '</span>';
-        if (b.advance > 0 && !b.paid) return '<span class="dk-pill p-down">Down ' + pesoS(b.advance) + ' · bal ' + pesoS(b.due) + '</span>';
+        if (b.advance > 0 && !b.paid) return '<span class="dk-pill p-down">Down ' + pesoS(b.advance) + (b.advance_method ? ' · ' + esc(b.advance_method) : '') + ' · bal ' + pesoS(b.due) + '</span>';
         return '<span class="dk-pill p-unpaid">' + (b.paid ? 'Add-ons unpaid ' : 'Unpaid ') + pesoS(b.due) + '</span>';
     }
     // Checked in == status 'approved' or later (see stepIdx in renderDrawer).
@@ -777,10 +784,10 @@ $DESK_MODAL = !empty($DESK_MODAL);
             post('add_product_to_booking', a.id, { items: JSON.stringify([{ id: p.id, qty: qty }]), payment_method: method }, true, false, p.name + ' added');
         };
     }
-    function roomSelect(a) {
+    function roomSelect(a, attrs) {
         var pref = D.resources.filter(function (r) { return r.type === a.service.res; }), other = D.resources.filter(function (r) { return r.type !== a.service.res; });
         function o(r) { return '<option value="' + r.id + '"' + (r.id === a.resource_id ? ' selected' : '') + '>' + esc(r.name) + '</option>'; }
-        return '<select id="dkRoom"' + (a.resource_id ? '' : ' class="missing"') + '><option value="">Choose room…</option>' + pref.map(o).join('') +
+        return '<select ' + (attrs || 'id="dkRoom"') + (a.resource_id ? '' : ' class="missing"') + '><option value="">Choose room…</option>' + pref.map(o).join('') +
             (other.length ? '<optgroup label="Other">' + other.map(o).join('') + '</optgroup>' : '') + '</select>';
     }
     function sessDot(st) { return st === 'completed' ? 'done' : st === 'checked_in' ? 'in' : st === 'scheduled' ? 'sched' : ''; }
