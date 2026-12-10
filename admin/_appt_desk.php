@@ -128,8 +128,10 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-statuspill { cursor:pointer; }
 .dk-btn.sm { padding:0.2rem 0.55rem; font-size:0.72rem; }
 .dk-kebab { position:relative; }
-.dk-kebab summary { list-style:none; cursor:pointer; border:1px solid var(--border2); border-radius:6px; width:26px; height:26px; display:grid; place-items:center; color:var(--brown-md); }
+.dk-kebab summary { list-style:none; cursor:pointer; }
 .dk-kebab summary::-webkit-details-marker { display:none; }
+.dk-kebab:not(.dk-paypop) > summary { border:1px solid var(--border2); border-radius:6px; width:26px; height:26px; display:grid; place-items:center; color:var(--brown-md); }
+.dk-paypop > summary { white-space:nowrap; }
 .dk-kmenu { position:absolute; right:0; top:30px; background:#fff; border:1px solid var(--border2); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); z-index:5; display:flex; flex-direction:column; min-width:150px; overflow:hidden; }
 .dk-kmenu button { border:0; background:none; text-align:left; padding:0.5rem 0.75rem; font:inherit; font-size:0.8rem; color:var(--brown); cursor:pointer; }
 .dk-kmenu button:hover { background:var(--bg3); }
@@ -137,7 +139,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-vform select, .dk-vform input { font:inherit; font-size:0.78rem; padding:0.35rem 0.5rem; border:1px solid var(--border2); border-radius:7px; background:#fff; color:var(--brown); }
 .dk-vform .dk-payv { border:1px solid var(--gold); background:#fff; color:var(--brown); border-radius:7px; padding:0.25rem 0.5rem; font-size:0.74rem; font-weight:700; cursor:pointer; margin:2px 3px 0 0; }
 .dk-vform .dk-payv:hover { background:var(--rust); border-color:var(--rust); color:#fff; }
-.dk-timecell { cursor:pointer; font-weight:800; font-variant-numeric:tabular-nums; }
+.dk-timecell { cursor:pointer; font-weight:800; font-variant-numeric:tabular-nums; background:var(--stripe, var(--border2)); color:#fff; text-shadow:0 1px 2px rgba(0,0,0,0.25); text-align:center; }
 .dk-timecell:hover { text-decoration:underline; }
 
 .dk-scrim { position:fixed; inset:0; background:rgba(59,42,26,0.45); z-index:1000; }
