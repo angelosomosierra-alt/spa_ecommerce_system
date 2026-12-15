@@ -99,15 +99,6 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-count { background:#fff; border-radius:20px; padding:1px 8px; font-size:0.72rem; height:fit-content; }
 .dk-empty { color:var(--gray); font-size:0.8rem; text-align:center; padding:1.2rem 0.4rem; }
 
-.dk-card { background:#fff; border:1px solid var(--border2); border-left:4px solid var(--stripe, var(--border2)); border-radius:11px; padding:0.65rem; display:flex; flex-direction:column; gap:0.45rem; cursor:pointer; }
-.dk-card:hover { border-color:var(--gold); }
-.dk-card.sel { box-shadow:0 0 0 2px var(--rust); }
-.dk-ctop { display:flex; justify-content:space-between; gap:0.5rem; align-items:baseline; }
-.dk-time { font-weight:800; color:var(--brown); font-variant-numeric:tabular-nums; }
-.dk-name { font-weight:700; font-size:0.9rem; color:var(--brown); }
-.dk-svcs { display:flex; flex-direction:column; gap:2px; font-size:0.76rem; color:var(--brown-md); }
-.dk-meta { font-size:0.72rem; color:var(--gray); }
-.dk-pills { display:flex; flex-wrap:wrap; gap:4px; }
 .dk-pill { font-size:0.66rem; font-weight:800; border-radius:20px; padding:2px 7px; white-space:nowrap; }
 .p-unpaid { background:var(--amber-dim); color:var(--amber); }
 .p-paid { background:var(--green-dim); color:var(--green); }
@@ -116,27 +107,28 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .p-need { background:var(--red-dim); color:var(--red); }
 .p-pkg { background:var(--rust-dim); color:var(--rust); }
 
-.dk-tablewrap { overflow-x:auto; }
-.dk-table { width:100%; border-collapse:separate; border-spacing:0 6px; min-width:860px; }
-.dk-table th { text-align:left; font-size:0.66rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--gray); padding:0 0.6rem 0.3rem; font-weight:800; white-space:nowrap; }
-.dk-trow { background:#fff; cursor:pointer; }
-.dk-trow:hover td { background:var(--bg3); }
-.dk-trow.sel td { box-shadow:inset 0 0 0 2px var(--rust); }
-.dk-trow td { border-top:1px solid var(--border2); border-bottom:1px solid var(--border2); padding:0.55rem 0.6rem; font-size:0.8rem; color:var(--brown); vertical-align:top; }
-.dk-trow td:first-child { border-left:4px solid var(--stripe, var(--border2)); border-top-left-radius:10px; border-bottom-left-radius:10px; }
-.dk-trow td:last-child { border-right:1px solid var(--border2); border-top-right-radius:10px; border-bottom-right-radius:10px; }
-.dk-tday td { border:0; padding:0.6rem 0.25rem 0.1rem; font-size:0.68rem; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--brown-md); }
-.dk-tday.over td { color:var(--red); }
-.dk-svcmain { font-weight:700; }
-.dk-svcsub { font-size:0.74rem; color:var(--brown-md); margin-top:2px; }
+.dk-tablewrap { display:flex; flex-direction:column; }
+.dk-dayhead { font-size:0.68rem; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--brown-md); margin:0.6rem 0.25rem 0.5rem; }
+.dk-dayhead.over { color:var(--red); }
+.dk-card { display:flex; align-items:stretch; background:#fff; border:1px solid var(--border2); border-left:4px solid var(--stripe, var(--border2)); border-radius:12px; margin-bottom:0.55rem; box-shadow:0 2px 10px rgba(59,42,26,0.07), 0 1px 2px rgba(59,42,26,0.05); }
+.dk-card.sel { box-shadow:0 0 0 2px var(--rust); }
+@media (max-width:760px) { .dk-card { flex-wrap:wrap; } .dk-rtime { width:100%; border-radius:0; } }
+.dk-rtime { flex:none; width:74px; display:flex; align-items:center; justify-content:center; text-align:center; font-weight:800; font-size:0.78rem; color:#fff; padding:0.5rem 0.3rem; font-variant-numeric:tabular-nums; align-self:stretch; border-radius:11px 0 0 11px; background:var(--stripe, var(--border2)); text-shadow:0 1px 2px rgba(0,0,0,0.25); cursor:pointer; }
+.dk-rtime:hover { text-decoration:underline; }
+.dk-rmain { flex:1; display:flex; align-items:flex-start; flex-wrap:wrap; gap:0.9rem; padding:0.6rem 0.9rem; min-width:0; }
+.dk-rname { flex:0 0 150px; font-weight:800; font-size:0.78rem; padding-top:0.2rem; }
+.dk-rsvc { flex:1 1 230px; min-width:190px; display:flex; flex-direction:column; gap:0.32rem; }
+.dk-svcmain { display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; font-weight:700; }
+.dk-svcsub { font-size:0.74rem; color:var(--brown-md); margin-top:2px; display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap; }
 .dk-svcsub.done { color:var(--green); }
 .dk-svcsub.wait { color:var(--gray); }
-.dk-tamt { font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.dk-tamt small { display:block; font-weight:700; color:var(--amber); font-size:0.7rem; }
-.dk-rsel { margin-top:3px; }
-.dk-rsel small { color:var(--gray); font-size:0.68rem; display:block; margin-bottom:1px; }
-.dk-rsel select { font:inherit; font-size:0.76rem; padding:3px 6px; border:1px solid var(--border2); border-radius:6px; background:#fff; color:var(--brown); max-width:190px; }
-.dk-rsel select.missing { border-color:var(--red); background:var(--red-dim); }
+.dk-rsvc select { font:inherit; font-size:0.7rem; font-weight:700; padding:0.2rem 0.6rem 0.2rem 0.65rem; border:1px solid var(--border2); border-radius:20px; background:var(--bg3); color:var(--brown); appearance:none; -webkit-appearance:none; cursor:pointer; max-width:100%; }
+.dk-rsvc select.missing { border-color:var(--red); background:var(--red-dim); color:var(--red); }
+.dk-rbadges { flex:none; display:flex; flex-direction:column; gap:0.35rem; align-items:flex-start; padding-top:0.1rem; }
+.dk-rpaywrap { flex:none; display:flex; gap:0.9rem; align-items:flex-start; }
+.dk-ramt { font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; }
+.dk-ramt small { display:block; font-weight:700; color:var(--amber); font-size:0.7rem; }
+.dk-rkebab { flex:none; align-self:flex-start; margin-left:auto; }
 .dk-statuspill { cursor:pointer; }
 .dk-btn.sm { padding:0.2rem 0.55rem; font-size:0.72rem; }
 .dk-kebab { position:relative; }
@@ -152,16 +144,14 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-vform select, .dk-vform input { font:inherit; font-size:0.78rem; padding:0.35rem 0.5rem; border:1px solid var(--border2); border-radius:7px; background:#fff; color:var(--brown); }
 .dk-vform .dk-payv { border:1px solid var(--gold); background:#fff; color:var(--brown); border-radius:7px; padding:0.25rem 0.5rem; font-size:0.74rem; font-weight:700; cursor:pointer; margin:2px 3px 0 0; }
 .dk-vform .dk-payv:hover { background:var(--rust); border-color:var(--rust); color:#fff; }
-.dk-timecell { cursor:pointer; font-weight:800; font-variant-numeric:tabular-nums; background:var(--stripe, var(--border2)); color:#fff; text-shadow:0 1px 2px rgba(0,0,0,0.25); text-align:center; }
-.dk-timecell:hover { text-decoration:underline; }
 .dk-cattag { font-size:0.6rem; font-weight:800; text-transform:uppercase; letter-spacing:0.02em; padding:1px 6px; border-radius:5px; margin-right:0.3rem; white-space:nowrap; display:inline-block; }
 .dk-catlegend { display:flex; flex-wrap:wrap; gap:0.3rem 0.5rem; margin:0 0 0.7rem 0.1rem; font-size:0.68rem; color:var(--gray); align-items:center; }
 .dk-catlegend b { font-weight:800; color:var(--gray); margin-right:0.1rem; }
-/* Guests booked together: a shared rust accent ties their rows into one visual group. */
-.dk-trow.dk-gmember td:first-child { border-left:4px solid var(--rust) !important; }
-.dk-trow.dk-gmember td:last-child { border-right:2px solid var(--rust); }
-.dk-trow.dk-gfirst td { border-top:2px solid var(--rust); }
-.dk-trow.dk-glast td { border-bottom:2px solid var(--rust); }
+/* Guests booked together: one shared bordered box, like the Excel booking sheet's grouping. */
+.dk-groupbox { border:2px solid var(--rust); border-radius:14px; padding:0.6rem 0.6rem 0.65rem; margin-bottom:0.55rem; background:rgba(201,96,46,0.045); }
+.dk-groupbox-head { font-size:0.66rem; font-weight:800; color:var(--rust); text-transform:uppercase; letter-spacing:0.05em; padding:0.05rem 0.25rem 0.45rem; }
+.dk-groupbox .dk-card { margin-bottom:0.4rem; }
+.dk-groupbox .dk-card:last-child { margin-bottom:0; }
 .dk-paymore { display:flex; flex-direction:column; }
 .dk-paymore .dk-vform { min-width:180px; }
 
@@ -444,27 +434,30 @@ $DESK_MODAL = !empty($DESK_MODAL);
     // drawer) -- same selects/wiring the drawer uses (therSelect/compSelect,
     // assign_person_slot / assign_package_component_therapist /
     // assign_extra_therapist), just rendered in the table row.
+    // Inline next to the service name (not stacked below, no floating "Room"
+    // label) -- a tiny prefix label only when there's more than one slot to
+    // tell apart (several people, or a multi-component package).
     function rowSlotsHtml(a) {
         if (a.status === 'completed') return '';
         var html = '';
         if (!a.service.med) {
             for (var n = 1; n <= a.people; n++) {
-                html += '<div class="dk-rsel">' + (a.people > 1 ? '<small>Person ' + n + '</small>' : '') + therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '" data-aid="' + a.id + '"', a.status === 'pending') + '</div>';
+                html += (a.people > 1 ? '<small>P' + n + '</small>' : '') + therSelect(a.service.qual, slotOf(a, n), 'data-slot="' + n + '" data-aid="' + a.id + '"', a.status === 'pending');
             }
             if (a.service.components && a.service.components.length > 1) {
                 a.service.components.forEach(function (c) {
                     for (var n2 = 1; n2 <= a.people; n2++) {
-                        html += '<div class="dk-rsel"><small>' + esc(c.name) + (a.people > 1 ? ' · p' + n2 : '') + '</small>' + compSelect(a, c, n2).replace('<select ', '<select data-aid="' + a.id + '" ') + '</div>';
+                        html += '<small>' + esc(c.name) + (a.people > 1 ? ' p' + n2 : '') + '</small>' + compSelect(a, c, n2).replace('<select ', '<select data-aid="' + a.id + '" ');
                     }
                 });
             }
         }
-        html += '<div class="dk-rsel"><small>Room</small>' + roomSelect(a, 'data-room="1" data-aid="' + a.id + '"') + '</div>';
+        html += roomSelect(a, 'data-room="1" data-aid="' + a.id + '"');
         return html;
     }
     function rowAddonSelect(a, x, xi) {
         if (x.topup || x.med || a.status === 'completed') return '';
-        return '<div class="dk-rsel"><small>' + esc(x.name) + '</small>' + therSelect(x.qual, x.rows[0].therapist_id, 'data-xth="' + xi + '" data-aid="' + a.id + '"', a.status === 'pending') + '</div>';
+        return therSelect(x.qual, x.rows[0].therapist_id, 'data-xth="' + xi + '" data-aid="' + a.id + '"', a.status === 'pending');
     }
     function rowAddonRemovable(a, x) {
         return !x.topup && !x.rows.some(function (r) { return r.paid || r.status === 'completed'; });
@@ -499,11 +492,13 @@ $DESK_MODAL = !empty($DESK_MODAL);
         var products = (main.products || []).map(function (p) {
             return '<div class="dk-svcsub">' + esc(p.name) + (p.qty > 1 ? ' ×' + p.qty : '') + ' · ' + peso(p.amount) + (p.paid === false ? ' <small>(to collect)</small>' : '') + '</div>';
         }).join('');
-        var svcHtml = '<div class="dk-svcmain" data-id="' + main.id + '">' + catTag(main.service.name) + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + '</div>' +
-            rowSlotsHtml(main) +
+        var svcHtml = '<div class="dk-svcmain" data-id="' + main.id + '">' + catTag(main.service.name) + '<b>' + esc(main.service.name) + '</b><small>· ' + main.service.mins + 'm</small>' + pkg +
+                rowSlotsHtml(main) +
+            '</div>' +
             main.addons.map(function (x, xi) {
                 return '<div class="dk-svcsub">' + (x.topup ? '' : catTag(x.name)) + '+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') +
-                    (!locked && rowAddonRemovable(main, x) ? ' <button type="button" class="dk-btn danger" data-rmaddon="' + xi + '" data-aid="' + main.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>' + rowAddonSelect(main, x, xi);
+                    rowAddonSelect(main, x, xi) +
+                    (!locked && rowAddonRemovable(main, x) ? ' <button type="button" class="dk-btn danger" data-rmaddon="' + xi + '" data-aid="' + main.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>';
             }).join('') +
             products +
             (locked && main.resource_id && RES[main.resource_id] ? '<div class="dk-svcsub">' + esc(RES[main.resource_id].name) + '</div>' : '') +
@@ -511,10 +506,10 @@ $DESK_MODAL = !empty($DESK_MODAL);
             waiting.map(function (w) {
                 var wdone = w.status === 'completed', inSession = isCheckedInOrDone(w) && !wdone;
                 var label = wdone ? 'Done' : inSession ? 'In session' : (inVisit ? 'Next · ' + tm(w.when) : 'Waiting · ' + tm(w.when));
-                return '<div class="dk-svcsub wait" data-id="' + w.id + '">' + esc(w.service.name) + ' · ' + label +
+                return '<div class="dk-svcsub wait" data-id="' + w.id + '">' + catTag(w.service.name) + esc(w.service.name) + ' · ' + label +
                     (!isCheckedInOrDone(w) && !inVisit ? ' <button type="button" class="dk-btn danger" data-rmwait="' + w.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>';
             }).join('') +
-            (!locked && canAdd(main) && !isPkg(main) ? '<button type="button" class="dk-btn sm" data-open="add" data-id="' + main.id + '" style="margin-top:4px;">+ Add service</button>' : '');
+            (!locked && canAdd(main) && !isPkg(main) ? '<button type="button" class="dk-btn sm" data-open="add" data-id="' + main.id + '" style="margin-top:4px;align-self:flex-start;">+ Add service</button>' : '');
         var oweExtra = waiting.concat(done).reduce(function (t, x) { return t + (x.rate_type === 'influencer' ? 0 : x.bill.due); }, 0);
         var totalDue = main.bill.due + oweExtra;
         // Payment is only ever collected on a guest's LAST open service (same
@@ -558,20 +553,23 @@ $DESK_MODAL = !empty($DESK_MODAL);
         var statusPill = na
             ? '<span class="dk-pill dk-statuspill" data-statusgo="1" data-id="' + main.id + '" style="background:rgba(0,0,0,0.06);color:' + L.c + ';" title="' + esc(na.l) + '">' + esc(L.l) + ' →</span>'
             : '<span class="dk-pill" style="background:rgba(0,0,0,0.06);color:' + L.c + ';">' + esc(L.l) + '</span>';
-        return '<tr class="dk-trow' + (S.open === main.id ? ' sel' : '') + gcls + '" data-id="' + main.id + '" tabindex="0" style="--stripe:' + L.c + '">' +
-            '<td class="dk-timecell" data-id="' + main.id + '">' + tm(main.when) + '</td>' +
-            '<td><b>' + esc(main.name) + '</b>' + (groupSizeTag(r.groupSize)) + '</td>' +
-            '<td>' + svcHtml + '</td>' +
-            '<td><span class="dk-pill p-src">' + esc(main.source) + '</span></td>' +
-            '<td>' + statusPill + '</td>' +
-            '<td>' + payPill(main) + (payBtn ? '<div style="margin-top:4px;">' + payBtn + '</div>' : '') + '</td>' +
-            '<td class="dk-tamt">' + peso(main.bill.order_total + main.bill.addons) + (totalDue > 0.005 ? '<small>due ' + pesoS(totalDue) + '</small>' : '') + '</td>' +
-            '<td>' + (locked ? '' : '<details class="dk-kebab"><summary>⋯</summary><div class="dk-kmenu">' +
+        return '<div class="dk-card' + (S.open === main.id ? ' sel' : '') + gcls + '" data-id="' + main.id + '" style="--stripe:' + L.c + '">' +
+            '<div class="dk-rtime" data-id="' + main.id + '">' + tm(main.when) + '</div>' +
+            '<div class="dk-rmain">' +
+            '<div class="dk-rname"><b>' + esc(main.name) + '</b>' + (groupSizeTag(r.groupSize)) + '</div>' +
+            '<div class="dk-rsvc">' + svcHtml + '</div>' +
+            '<div class="dk-rbadges"><span class="dk-pill p-src">' + esc(main.source) + '</span>' + statusPill + '</div>' +
+            '<div class="dk-rpaywrap">' +
+            '<div>' + payPill(main) + (payBtn ? '<div style="margin-top:4px;">' + payBtn + '</div>' : '') + '</div>' +
+            '<div class="dk-ramt">' + peso(main.bill.order_total + main.bill.addons) + (totalDue > 0.005 ? '<small>due ' + pesoS(totalDue) + '</small>' : '') + '</div>' +
+            '</div>' +
+            (locked ? '' : '<details class="dk-kebab dk-rkebab"><summary>⋯</summary><div class="dk-kmenu">' +
                 '<button type="button" data-open="view" data-id="' + main.id + '">View details</button>' +
                 '<button type="button" data-open="reschedule" data-id="' + main.id + '">Reschedule</button>' +
                 '<button type="button" data-open="cancel" data-id="' + main.id + '">Cancel booking</button>' +
-                '</div></details>') + '</td>' +
-            '</tr>';
+                '</div></details>') +
+            '</div>' +
+            '</div>';
     }
     function groupSizeTag(n) { return n ? ' <span class="dk-pill p-src" title="Booked together">👥 of ' + n + '</span>' : ''; }
     // One-click status cycling straight from the row's pill: Pending ->
@@ -664,24 +662,24 @@ $DESK_MODAL = !empty($DESK_MODAL);
         var body = '', lastDay = null;
         rows.forEach(function (r, i) {
             if (r.day !== lastDay) {
-                body += '<tr class="dk-tday' + (r.day < D.today ? ' over' : '') + '"><td colspan="8">' + (r.day < D.today ? 'Overdue · ' : '') + dayLabel(r.main.when) + '</td></tr>';
+                body += '<div class="dk-dayhead' + (r.day < D.today ? ' over' : '') + '">' + (r.day < D.today ? 'Overdue · ' : '') + dayLabel(r.main.when) + '</div>';
                 lastDay = r.day;
             }
             // Guests booked together (same booking group) sit in adjacent rows
-            // already (buildRows keeps them together) -- a shared rust accent
-            // visually boxes them, like the Excel booking sheet's grouping.
+            // already (buildRows keeps them together) -- one shared bordered
+            // box ties them together, like the Excel booking sheet's grouping.
             var prevSame = i > 0 && r.main.group && rows[i - 1].main.group === r.main.group && rows[i - 1].day === r.day;
             var nextSame = i < rows.length - 1 && r.main.group && rows[i + 1].main.group === r.main.group && rows[i + 1].day === r.day;
-            var gcls = r.groupSize ? ' dk-gmember' + (!prevSame ? ' dk-gfirst' : '') + (!nextSame ? ' dk-glast' : '') : '';
-            body += tableRow(r, gcls);
+            if (r.groupSize && !prevSame) body += '<div class="dk-groupbox"><div class="dk-groupbox-head">👥 Group booking · ' + tm(r.main.when) + ' · ' + r.groupSize + ' guests together</div>';
+            body += tableRow(r, '');
+            if (r.groupSize && !nextSame) body += '</div>';
         });
-        $('dkBoard').innerHTML = '<table class="dk-table"><thead><tr><th>Time</th><th>Client</th><th>Services</th><th>Type</th><th>Status</th><th>Payment</th><th>Amount</th><th></th></tr></thead><tbody>' +
-            (rows.length ? body : '<tr><td colspan="8" class="dk-empty">Nothing here.</td></tr>') + '</tbody></table>';
+        $('dkBoard').innerHTML = rows.length ? body : '<div class="dk-empty">Nothing here.</div>';
         var root = $('dkBoard');
         // Only the Time cell opens the drawer -- the rest of the row is its
         // own controls (selects, status pill, Pay, kebab) and shouldn't
         // compete with a click-anywhere-to-open-the-drawer behavior.
-        root.querySelectorAll('.dk-timecell[data-id]').forEach(function (c) {
+        root.querySelectorAll('.dk-rtime[data-id]').forEach(function (c) {
             c.tabIndex = 0;
             c.onclick = function (e) { e.stopPropagation(); openDrawer(+c.dataset.id); };
             c.onkeydown = function (e) { if (e.key === 'Enter') openDrawer(+c.dataset.id); };
