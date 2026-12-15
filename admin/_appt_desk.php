@@ -803,7 +803,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
         if (a.rate_type === 'influencer') return '<span class="dk-pill p-pkg">Influencer · ₱0</span>' + (b.due > 0 ? '<span class="dk-pill p-unpaid">Add-ons ' + pesoS(b.due) + '</span>' : '');
         if (b.gcash && b.gcash.status === 'pending') return '<span class="dk-pill p-need">Check payment · ' + pesoS(b.gcash.amount) + ' GCash</span>' +
             '<div style="margin-top:3px;"><button type="button" class="dk-btn ok sm" data-gcv="' + b.gcash.id + '" data-id="' + a.id + '" style="padding:1px 7px;">Verify</button> ' +
-            '<button type="button" class="dk-btn danger sm" data-gcr="' + b.gcash.id + '" style="padding:1px 7px;">Reject</button></div>';
+            '<button type="button" class="dk-btn danger sm" data-gcr="' + b.gcash.id + '" data-id="' + a.id + '" style="padding:1px 7px;">Reject</button></div>';
         if (b.gcash && b.gcash.status === 'rejected' && !b.paid && !b.advance) return '<span class="dk-pill p-need">GCash rejected · unpaid ' + pesoS(b.due) + '</span>';
         if (b.gcash && b.gcash.status === 'verified' && b.gcash.kind === 'full' && !b.paid) {
             return '<span class="dk-pill p-paid">Paid in full · GCash</span>' + (b.due > 0 ? '<span class="dk-pill p-unpaid">Add-ons ' + pesoS(b.due) + '</span>' : '');
