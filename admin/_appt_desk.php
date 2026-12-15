@@ -354,6 +354,16 @@ $DESK_MODAL = !empty($DESK_MODAL);
     // Still owing: the guest's other services, done or not (a service done
     // before the last one is paid together with the last one).
     function sibsOwe(a) { return visitOf(a).filter(function (x) { return x.id !== a.id && x.rate_type !== 'influencer' && x.bill.due > 0; }); }
+    // Combined balance for EVERY guest booked together (not just this one's
+    // own visit) -- what "Pay for group" actually settles. Sums bill.due
+    // across every still-open, non-influencer appointment in the group, so
+    // it stays correct as each guest's own services get paid off one by one.
+    function groupTotalDue(a) {
+        if (!a.group) return 0;
+        return D.appointments.filter(function (x) {
+            return x.group === a.group && x.status !== 'cancelled' && x.status !== 'declined' && x.rate_type !== 'influencer';
+        }).reduce(function (t, x) { return t + x.bill.due; }, 0);
+    }
     // The customer is checked in once any of their services is: the whole
     // card moves to In service, and the services run one after another at
     // their booked times, each marked complete on its own.
@@ -548,7 +558,7 @@ $DESK_MODAL = !empty($DESK_MODAL);
                 '<hr style="margin:4px 8px;border:0;border-top:1px solid var(--border2);">' +
                 oweQuick +
                 '</div></details>';
-            payBtn = soloPay + (r.groupSize ? '<button type="button" class="dk-btn primary sm" data-open="pay_group" data-id="' + main.id + '" style="margin-top:4px;">Pay for group ' + pesoS(totalDue) + '</button>' : '');
+            payBtn = soloPay + (r.groupSize ? '<button type="button" class="dk-btn primary sm" data-open="pay_group" data-id="' + main.id + '" style="margin-top:4px;">Pay for group ' + pesoS(groupTotalDue(main)) + '</button>' : '');
         }
         var statusPill = na
             ? '<span class="dk-pill dk-statuspill" data-statusgo="1" data-id="' + main.id + '" style="background:rgba(0,0,0,0.06);color:' + L.c + ';" title="' + esc(na.l) + '">' + esc(L.l) + ' →</span>'
