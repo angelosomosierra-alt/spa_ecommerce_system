@@ -32,6 +32,18 @@ $DESK_MODAL = !empty($DESK_MODAL);
     </div>
     <a href="appointments.php?view=classic" class="dk-classic">Classic view</a>
 </div>
+<div class="dk-catlegend">
+    <b>Service colors:</b>
+    <span class="dk-cattag" style="background:#E8ABAB;color:#8A3B3B;">Nails</span>
+    <span class="dk-cattag" style="background:#D9BE55;color:#6B5A1A;">Lash</span>
+    <span class="dk-cattag" style="background:#7FAE7F;color:#355B35;">Brows</span>
+    <span class="dk-cattag" style="background:#6FB8C2;color:#205E66;">Head Spa</span>
+    <span class="dk-cattag" style="background:#9E8DD1;color:#4A3B82;">Body Scrub</span>
+    <span class="dk-cattag" style="background:#C98FBC;color:#7A3D6C;">Foot</span>
+    <span class="dk-cattag" style="background:#4FA3AC;color:#1D5962;">Massage</span>
+    <span class="dk-cattag" style="background:#D99A4E;color:#7A4C13;">Waxing</span>
+    <span class="dk-cattag" style="background:#D8C382;color:#6B541A;">Other</span>
+</div>
 <div id="dkBoard" class="dk-tablewrap"><div class="dk-empty">Loading appointments&hellip;</div></div>
 
 <section class="dk-done">
@@ -142,6 +154,16 @@ $DESK_MODAL = !empty($DESK_MODAL);
 .dk-vform .dk-payv:hover { background:var(--rust); border-color:var(--rust); color:#fff; }
 .dk-timecell { cursor:pointer; font-weight:800; font-variant-numeric:tabular-nums; background:var(--stripe, var(--border2)); color:#fff; text-shadow:0 1px 2px rgba(0,0,0,0.25); text-align:center; }
 .dk-timecell:hover { text-decoration:underline; }
+.dk-cattag { font-size:0.6rem; font-weight:800; text-transform:uppercase; letter-spacing:0.02em; padding:1px 6px; border-radius:5px; margin-right:0.3rem; white-space:nowrap; display:inline-block; }
+.dk-catlegend { display:flex; flex-wrap:wrap; gap:0.3rem 0.5rem; margin:0 0 0.7rem 0.1rem; font-size:0.68rem; color:var(--gray); align-items:center; }
+.dk-catlegend b { font-weight:800; color:var(--gray); margin-right:0.1rem; }
+/* Guests booked together: a shared rust accent ties their rows into one visual group. */
+.dk-trow.dk-gmember td:first-child { border-left:4px solid var(--rust) !important; }
+.dk-trow.dk-gmember td:last-child { border-right:2px solid var(--rust); }
+.dk-trow.dk-gfirst td { border-top:2px solid var(--rust); }
+.dk-trow.dk-glast td { border-bottom:2px solid var(--rust); }
+.dk-paymore { display:flex; flex-direction:column; }
+.dk-paymore .dk-vform { min-width:180px; }
 
 .dk-scrim { position:fixed; inset:0; background:rgba(59,42,26,0.45); z-index:1000; }
 .dk-drawer { position:fixed; top:0; right:0; bottom:0; width:min(580px, 100%); background:#fff; z-index:1001; display:flex; flex-direction:column; box-shadow:-12px 0 40px rgba(0,0,0,0.2); }
@@ -243,11 +265,14 @@ $DESK_MODAL = !empty($DESK_MODAL);
     }
     function discNeedsValue(d) { return (d.disc === 'voucher' || d.disc === 'celebration') && !(parseFloat(d.dv) > 0); }
 
+    // Three colors only, as asked: Pending = yellow, everything in progress
+    // (Approved, waiting for the customer; Ongoing, checked in) = green,
+    // Done (completed) = red. Labels stay distinct -- only the colors collapse.
     var LANES = [
         { k: 'pending',   l: 'Pending',  s: 'Online bookings to confirm', c: 'var(--amber)' },
-        { k: 'assigned',  l: 'Approved', s: 'Waiting for the customer',   c: '#2f63b8' },
-        { k: 'approved',  l: 'Ongoing',  s: 'Checked in',                 c: '#7c5cbf' },
-        { k: 'completed', l: 'Complete', s: 'Done',                       c: 'var(--green)' }
+        { k: 'assigned',  l: 'Approved', s: 'Waiting for the customer',   c: 'var(--green)' },
+        { k: 'approved',  l: 'Ongoing',  s: 'Checked in',                 c: 'var(--green)' },
+        { k: 'completed', l: 'Done',     s: 'Done',                       c: 'var(--red)' }
     ];
     var D = null, TH = {}, RES = {};
     var S = { q: '', open: null, panel: null, busy: false, doneDays: 7, todayOnly: false, unpaidOnly: false };
@@ -445,7 +470,27 @@ $DESK_MODAL = !empty($DESK_MODAL);
         return !x.topup && !x.rows.some(function (r) { return r.paid || r.status === 'completed'; });
     }
     var QUICK_PAYS = ['cash', 'gcash', 'maya', 'qrph', 'card'];
-    function tableRow(r) {
+    // Category color tags on service names, purely cosmetic -- matched by
+    // keyword against the service name, same 9-color set the receptionists
+    // already use in their Excel booking sheet.
+    var CATCOLORS = [
+        [/nail|mani|pedi/i, '#E8ABAB', '#8A3B3B', 'Nails'],
+        [/lash/i, '#D9BE55', '#6B5A1A', 'Lash'],
+        [/brow/i, '#7FAE7F', '#355B35', 'Brows'],
+        [/head ?spa|scalp/i, '#6FB8C2', '#205E66', 'Head Spa'],
+        [/body scrub|scrub/i, '#9E8DD1', '#4A3B82', 'Body Scrub'],
+        [/foot/i, '#C98FBC', '#7A3D6C', 'Foot'],
+        [/wax/i, '#D99A4E', '#7A4C13', 'Waxing'],
+        [/massage|ventosa|thai|swedish|combination|hot stone|aroma/i, '#4FA3AC', '#1D5962', 'Massage']
+    ];
+    function catTag(name) {
+        for (var i = 0; i < CATCOLORS.length; i++) {
+            if (CATCOLORS[i][0].test(name)) return '<span class="dk-cattag" style="background:' + CATCOLORS[i][1] + ';color:' + CATCOLORS[i][2] + ';">' + CATCOLORS[i][3] + '</span>';
+        }
+        return '<span class="dk-cattag" style="background:#D8C382;color:#6B541A;">Other</span>';
+    }
+    function tableRow(r, gcls) {
+        gcls = gcls || '';
         var main = r.main, waiting = r.waiting, done = r.done, L = laneInfo(laneOf(main));
         var inVisit = guestIn(main);
         var na = nextAction(main);
@@ -454,10 +499,10 @@ $DESK_MODAL = !empty($DESK_MODAL);
         var products = (main.products || []).map(function (p) {
             return '<div class="dk-svcsub">' + esc(p.name) + (p.qty > 1 ? ' ×' + p.qty : '') + ' · ' + peso(p.amount) + (p.paid === false ? ' <small>(to collect)</small>' : '') + '</div>';
         }).join('');
-        var svcHtml = '<div class="dk-svcmain" data-id="' + main.id + '">' + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + '</div>' +
+        var svcHtml = '<div class="dk-svcmain" data-id="' + main.id + '">' + catTag(main.service.name) + esc(main.service.name) + ' · ' + main.service.mins + 'm' + pkg + '</div>' +
             rowSlotsHtml(main) +
             main.addons.map(function (x, xi) {
-                return '<div class="dk-svcsub">+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') +
+                return '<div class="dk-svcsub">' + (x.topup ? '' : catTag(x.name)) + '+ ' + (x.topup ? 'upgrade difference' : esc(x.name)) + (x.rows.length > 1 ? ' <span class="dk-pill p-pkg">' + x.rows.filter(function (y) { return y.status === 'completed'; }).length + '/' + x.rows.length + '</span>' : '') +
                     (!locked && rowAddonRemovable(main, x) ? ' <button type="button" class="dk-btn danger" data-rmaddon="' + xi + '" data-aid="' + main.id + '" style="padding:0 4px;font-size:0.68rem;">✕</button>' : '') + '</div>' + rowAddonSelect(main, x, xi);
             }).join('') +
             products +
@@ -477,28 +522,43 @@ $DESK_MODAL = !empty($DESK_MODAL);
         // service in the same visit just finishes and hands off, unpaid.
         var payBtn = '';
         if (!locked && totalDue > 0.005 && isLastOpen(main)) {
-            if (r.groupSize) {
-                payBtn = '<button type="button" class="dk-btn primary sm" data-open="pay_group" data-id="' + main.id + '">Pay for group ' + pesoS(totalDue) + '</button>';
-            } else {
-                payBtn = '<details class="dk-kebab dk-paypop"><summary class="dk-btn primary sm">Pay ' + pesoS(totalDue) + '</summary><div class="dk-kmenu">' +
-                    QUICK_PAYS.map(function (m) { return '<button type="button" data-pay="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
-                    '<hr style="margin:4px 8px;border:0;border-top:1px solid var(--border2);">' +
-                    '<button type="button" data-vopen="1">Use a voucher…</button>' +
-                    '<div class="dk-vform" hidden>' +
-                        '<label class="dk-lbl">Voucher kind</label>' +
-                        '<select class="dk-vscope">' + Object.keys(VSCOPES).filter(function (k) { return k !== 'all'; }).map(function (k) { return '<option value="' + k + '">' + esc(VSCOPES[k]) + '</option>'; }).join('') + '<option value="all">' + esc(VSCOPES.all) + '</option></select>' +
-                        '<label class="dk-lbl">Voucher value</label>' +
-                        '<input type="number" class="dk-vamt" min="0" step="0.01" max="' + totalDue + '" placeholder="₱0.00">' +
-                        '<p class="dk-hint" style="margin:2px 0;">If this doesn\'t cover the full balance, pick how the rest is paid:</p>' +
-                        QUICK_PAYS.map(function (m) { return '<button type="button" class="dk-payv" data-payv="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
-                    '</div>' +
-                    '</div></details>';
-            }
+            var discQuick = ['senior', 'pwd', 'employee'].map(function (k) {
+                var row = DISC.filter(function (d) { return d[0] === k; })[0];
+                return '<button type="button" data-dopen="' + k + '" data-id="' + main.id + '">' + esc(row[1]) + '…</button>' +
+                    '<div class="dk-vform" data-dform="' + k + '" hidden>' +
+                        QUICK_PAYS.map(function (m) { return '<button type="button" class="dk-payv" data-payd="' + k + '" data-method="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
+                    '</div>';
+            }).join('');
+            var celebQuick = '<button type="button" data-dopen="celebration" data-id="' + main.id + '">Celebration…</button>' +
+                '<div class="dk-vform" data-dform="celebration" hidden>' +
+                    '<label class="dk-lbl">Discount %</label>' +
+                    '<input type="number" class="dk-celebamt" min="0" max="100" step="1" placeholder="%">' +
+                    QUICK_PAYS.map(function (m) { return '<button type="button" class="dk-payv" data-payd="celebration" data-method="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
+                '</div>';
+            var oweQuick = '<button type="button" data-oweq="unpaid" data-id="' + main.id + '">Unpaid (bill later)</button>' +
+                '<button type="button" data-oweq="charge" data-id="' + main.id + '">Charge to…</button>';
+            var soloPay = '<details class="dk-kebab dk-paypop"><summary class="dk-btn primary sm">Pay' + (r.groupSize ? ' just ' + esc(main.name) : '') + ' ' + pesoS(totalDue) + '</summary><div class="dk-kmenu dk-paymore">' +
+                QUICK_PAYS.map(function (m) { return '<button type="button" data-pay="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
+                '<hr style="margin:4px 8px;border:0;border-top:1px solid var(--border2);">' +
+                '<button type="button" data-vopen="1">Use a voucher…</button>' +
+                '<div class="dk-vform" hidden>' +
+                    '<label class="dk-lbl">Voucher kind</label>' +
+                    '<select class="dk-vscope">' + Object.keys(VSCOPES).filter(function (k) { return k !== 'all'; }).map(function (k) { return '<option value="' + k + '">' + esc(VSCOPES[k]) + '</option>'; }).join('') + '<option value="all">' + esc(VSCOPES.all) + '</option></select>' +
+                    '<label class="dk-lbl">Voucher value</label>' +
+                    '<input type="number" class="dk-vamt" min="0" step="0.01" max="' + totalDue + '" placeholder="₱0.00">' +
+                    '<p class="dk-hint" style="margin:2px 0;">If this doesn\'t cover the full balance, pick how the rest is paid:</p>' +
+                    QUICK_PAYS.map(function (m) { return '<button type="button" class="dk-payv" data-payv="' + m + '" data-id="' + main.id + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') +
+                '</div>' +
+                discQuick + celebQuick +
+                '<hr style="margin:4px 8px;border:0;border-top:1px solid var(--border2);">' +
+                oweQuick +
+                '</div></details>';
+            payBtn = soloPay + (r.groupSize ? '<button type="button" class="dk-btn primary sm" data-open="pay_group" data-id="' + main.id + '" style="margin-top:4px;">Pay for group ' + pesoS(totalDue) + '</button>' : '');
         }
         var statusPill = na
             ? '<span class="dk-pill dk-statuspill" data-statusgo="1" data-id="' + main.id + '" style="background:rgba(0,0,0,0.06);color:' + L.c + ';" title="' + esc(na.l) + '">' + esc(L.l) + ' →</span>'
             : '<span class="dk-pill" style="background:rgba(0,0,0,0.06);color:' + L.c + ';">' + esc(L.l) + '</span>';
-        return '<tr class="dk-trow' + (S.open === main.id ? ' sel' : '') + '" data-id="' + main.id + '" tabindex="0" style="--stripe:' + L.c + '">' +
+        return '<tr class="dk-trow' + (S.open === main.id ? ' sel' : '') + gcls + '" data-id="' + main.id + '" tabindex="0" style="--stripe:' + L.c + '">' +
             '<td class="dk-timecell" data-id="' + main.id + '">' + tm(main.when) + '</td>' +
             '<td><b>' + esc(main.name) + '</b>' + (groupSizeTag(r.groupSize)) + '</td>' +
             '<td>' + svcHtml + '</td>' +
@@ -549,47 +609,44 @@ $DESK_MODAL = !empty($DESK_MODAL);
     // complete actions (and pay_group-style payGuestThen for a guest's own
     // earlier unpaid services) the drawer already uses -- just with no
     // discount applied here (discounts still go through View details).
-    function payNow(a, method) {
+    // Settles a guest's remaining balance, exactly through the same
+    // checkin_appointment / complete actions (and the pay_group-style
+    // payGuestThen fallback for a guest's own earlier unpaid services) the
+    // drawer already uses for every discount type and for Unpaid/Charge to.
+    // disc: {type:'none'|'senior'|'pwd'|'employee'|'voucher'|'celebration', value, vtype:'fixed'|'percent', label, scope}
+    function payNowAs(a, method, disc, billto) {
+        disc = disc || { type: 'none' };
         var pin = '';
         if (D.cashier) {
             pin = prompt('Enter your 4-digit PIN to continue') || '';
             if (!/^\d{4}$/.test(pin)) return toast('Enter your 4-digit PIN.', true);
         }
+        var oweMethod = method === 'charge' ? 'charge' : (method === 'unpaid' ? 'unpaid' : '');
         if (a.status === 'assigned') {
             if (sibsOwe(a).length) {
-                S.method = method;
-                return payGuestThen(a, function () { return post('checkin_appointment', a.id, { pay_choice: 'later', pin: pin }, false, true); });
+                S.disc = disc.type; S.dv = String(disc.value || 0); S.vt = disc.vtype || 'fixed'; S.vs = disc.scope || 'all'; S.vl = disc.label || ''; S.method = method;
+                return payGuestThen(a, function () {
+                    return oweMethod
+                        ? post('checkin_appointment', a.id, { pay_choice: 'later', owe_method: oweMethod, owe_to: billto || '', pin: pin }, false, true)
+                        : post('checkin_appointment', a.id, { pay_choice: 'later', pin: pin }, false, true);
+                });
             }
-            return post('checkin_appointment', a.id, { pay_choice: 'now', pay_method: method, discount_type: 'none', voucher_type: 'fixed', voucher_value: 0, voucher_label: '', voucher_scope: 'all', discount_people: 0, pin: pin }, false, true);
+            if (oweMethod) return post('checkin_appointment', a.id, { pay_choice: 'later', owe_method: oweMethod, owe_to: billto || '', pin: pin }, false, true);
+            return post('checkin_appointment', a.id, { pay_choice: 'now', pay_method: method, discount_type: disc.type, voucher_type: disc.vtype || 'fixed', voucher_value: disc.value || 0, voucher_label: disc.label || '', voucher_scope: disc.scope || 'all', discount_people: a.people || 0, pin: pin }, false, true);
         }
+        var cpFields = { complete_pay_method: method, complete_unpaid_billto: billto || '', complete_disc_type: disc.type, complete_voucher_type: disc.vtype === 'percent' ? 'percent' : 'cash', complete_voucher_value: disc.value || 0, voucher_label: disc.label || '', celebration_discount: 0, advance_payment: 0, discount_people: a.people || 0, pin: pin };
         if (sibsOwe(a).length) {
-            S.method = method;
-            return payGuestThen(a, function () { return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'none', complete_voucher_type: 'cash', complete_voucher_value: 0, voucher_label: '', celebration_discount: 0, advance_payment: 0, pin: pin }, false, true); });
+            S.disc = disc.type; S.dv = String(disc.value || 0); S.vt = disc.vtype || 'fixed'; S.vs = disc.scope || 'all'; S.vl = disc.label || ''; S.method = method;
+            return payGuestThen(a, function () { return post('complete', a.id, cpFields, false, true); });
         }
-        return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'none', complete_voucher_type: 'cash', complete_voucher_value: 0, voucher_label: '', celebration_discount: 0, advance_payment: 0, pin: pin }, false, true);
+        return post('complete', a.id, cpFields, false, true);
     }
+    function payNow(a, method) { return payNowAs(a, method, { type: 'none' }); }
     // Same as Pay, but applies a category voucher (Body massage / Head spa /
     // Lash / Nails / Gift card, per VOUCHER_SCOPES) as the discount first;
     // whatever's left of the balance is settled with the chosen method.
     function payNowVoucher(a, scope, amount, method) {
-        var pin = '';
-        if (D.cashier) {
-            pin = prompt('Enter your 4-digit PIN to continue') || '';
-            if (!/^\d{4}$/.test(pin)) return toast('Enter your 4-digit PIN.', true);
-        }
-        var label = voucherLabel(scope);
-        if (a.status === 'assigned') {
-            if (sibsOwe(a).length) {
-                S.disc = 'voucher'; S.dv = String(amount); S.vt = 'fixed'; S.vs = scope; S.vl = '';
-                return payGuestThen(a, function () { return post('checkin_appointment', a.id, { pay_choice: 'later', pin: pin }, false, true); });
-            }
-            return post('checkin_appointment', a.id, { pay_choice: 'now', pay_method: method, discount_type: 'voucher', voucher_type: 'fixed', voucher_value: amount, voucher_label: label, voucher_scope: scope, discount_people: a.people || 0, pin: pin }, false, true);
-        }
-        if (sibsOwe(a).length) {
-            S.disc = 'voucher'; S.dv = String(amount); S.vt = 'fixed'; S.vs = scope; S.vl = '';
-            return payGuestThen(a, function () { return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'voucher', complete_voucher_type: 'fixed', complete_voucher_value: amount, voucher_label: label, celebration_discount: 0, advance_payment: 0, pin: pin }, false, true); });
-        }
-        return post('complete', a.id, { complete_pay_method: method, complete_unpaid_billto: '', complete_disc_type: 'voucher', complete_voucher_type: 'fixed', complete_voucher_value: amount, voucher_label: label, celebration_discount: 0, advance_payment: 0, pin: pin }, false, true);
+        return payNowAs(a, method, { type: 'voucher', value: amount, vtype: 'fixed', label: voucherLabel(scope), scope: scope });
     }
     function renderBoard() {
         var later = D.appointments.filter(function (a) { return a.status !== 'completed' && String(a.when).slice(0, 10) > D.today; }).length;
@@ -605,12 +662,18 @@ $DESK_MODAL = !empty($DESK_MODAL);
         $('dkUnpaidToggle').onclick = function () { S.unpaidOnly = !S.unpaidOnly; renderBoard(); renderDone(); };
         var rows = buildRows();
         var body = '', lastDay = null;
-        rows.forEach(function (r) {
+        rows.forEach(function (r, i) {
             if (r.day !== lastDay) {
                 body += '<tr class="dk-tday' + (r.day < D.today ? ' over' : '') + '"><td colspan="8">' + (r.day < D.today ? 'Overdue · ' : '') + dayLabel(r.main.when) + '</td></tr>';
                 lastDay = r.day;
             }
-            body += tableRow(r);
+            // Guests booked together (same booking group) sit in adjacent rows
+            // already (buildRows keeps them together) -- a shared rust accent
+            // visually boxes them, like the Excel booking sheet's grouping.
+            var prevSame = i > 0 && r.main.group && rows[i - 1].main.group === r.main.group && rows[i - 1].day === r.day;
+            var nextSame = i < rows.length - 1 && r.main.group && rows[i + 1].main.group === r.main.group && rows[i + 1].day === r.day;
+            var gcls = r.groupSize ? ' dk-gmember' + (!prevSame ? ' dk-gfirst' : '') + (!nextSame ? ' dk-glast' : '') : '';
+            body += tableRow(r, gcls);
         });
         $('dkBoard').innerHTML = '<table class="dk-table"><thead><tr><th>Time</th><th>Client</th><th>Services</th><th>Type</th><th>Status</th><th>Payment</th><th>Amount</th><th></th></tr></thead><tbody>' +
             (rows.length ? body : '<tr><td colspan="8" class="dk-empty">Nothing here.</td></tr>') + '</tbody></table>';
@@ -649,6 +712,52 @@ $DESK_MODAL = !empty($DESK_MODAL);
             if (amt <= 0) return toast('Type the voucher value.', true);
             if (d) d.open = false;
             payNowVoucher(a, scope, amt, b.dataset.payv);
+        }; });
+        // Senior / PWD / Staff / Celebration: each "…" button reveals its own
+        // small payment-method row (same open/close trick as "Use a voucher…").
+        root.querySelectorAll('[data-dopen]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var box = b.nextElementSibling; if (box) box.hidden = !box.hidden;
+        }; });
+        root.querySelectorAll('[data-payd]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var d = e.target.closest('details'); var box = e.target.closest('[data-dform]');
+            var a = byId(+b.dataset.id); if (!a || !box) return;
+            var kind = b.dataset.payd, value = 0;
+            if (kind === 'celebration') {
+                value = parseFloat((box.querySelector('.dk-celebamt') || {}).value) || 0;
+                if (value <= 0) return toast('Type the celebration discount percentage.', true);
+            }
+            if (d) d.open = false;
+            payNowAs(a, b.dataset.method, { type: kind, value: value, vtype: 'percent' });
+        }; });
+        // Unpaid (bill later) / Charge to…: these settle the visit with no
+        // payment method of their own -- 'unpaid'/'charge' already is one.
+        root.querySelectorAll('[data-oweq]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var d = e.target.closest('details'); var a = byId(+b.dataset.id); if (!a) return;
+            var billto = '';
+            if (b.dataset.oweq === 'charge') {
+                billto = (prompt('Charge this bill to which company / hotel?') || '').trim();
+                if (!billto) return;
+            }
+            if (d) d.open = false;
+            payNowAs(a, b.dataset.oweq, { type: 'none' }, billto);
+        }; });
+        root.querySelectorAll('[data-gcv]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var amt = prompt('Amount received (₱)?'); if (amt === null) return;
+            var v = parseFloat(amt); if (!(v > 0)) return toast('Enter the amount received.', true);
+            var pin = '';
+            if (D.cashier) { pin = prompt('Enter your 4-digit PIN to continue') || ''; if (!/^\d{4}$/.test(pin)) return toast('Enter your 4-digit PIN.', true); }
+            post('verify_manual_payment', +b.dataset.id, { mp_id: b.dataset.gcv, amount_received: v, pin: pin }, false, true);
+        }; });
+        root.querySelectorAll('[data-gcr]').forEach(function (b) { b.onclick = function (e) {
+            e.stopPropagation();
+            var why = (prompt('Reason the customer will see:') || '').trim(); if (!why) return;
+            var pin = '';
+            if (D.cashier) { pin = prompt('Enter your 4-digit PIN to continue') || ''; if (!/^\d{4}$/.test(pin)) return toast('Enter your 4-digit PIN.', true); }
+            post('reject_manual_payment', +b.dataset.id, { mp_id: b.dataset.gcr, reject_reason: why, pin: pin }, false, true);
         }; });
         root.querySelectorAll('[data-rmwait]').forEach(function (b) { b.onclick = function (e) {
             e.stopPropagation();
@@ -692,7 +801,9 @@ $DESK_MODAL = !empty($DESK_MODAL);
     function payPill(a) {
         var b = a.bill;
         if (a.rate_type === 'influencer') return '<span class="dk-pill p-pkg">Influencer · ₱0</span>' + (b.due > 0 ? '<span class="dk-pill p-unpaid">Add-ons ' + pesoS(b.due) + '</span>' : '');
-        if (b.gcash && b.gcash.status === 'pending') return '<span class="dk-pill p-need">Check payment · ' + pesoS(b.gcash.amount) + ' GCash</span>';
+        if (b.gcash && b.gcash.status === 'pending') return '<span class="dk-pill p-need">Check payment · ' + pesoS(b.gcash.amount) + ' GCash</span>' +
+            '<div style="margin-top:3px;"><button type="button" class="dk-btn ok sm" data-gcv="' + b.gcash.id + '" data-id="' + a.id + '" style="padding:1px 7px;">Verify</button> ' +
+            '<button type="button" class="dk-btn danger sm" data-gcr="' + b.gcash.id + '" style="padding:1px 7px;">Reject</button></div>';
         if (b.gcash && b.gcash.status === 'rejected' && !b.paid && !b.advance) return '<span class="dk-pill p-need">GCash rejected · unpaid ' + pesoS(b.due) + '</span>';
         if (b.gcash && b.gcash.status === 'verified' && b.gcash.kind === 'full' && !b.paid) {
             return '<span class="dk-pill p-paid">Paid in full · GCash</span>' + (b.due > 0 ? '<span class="dk-pill p-unpaid">Add-ons ' + pesoS(b.due) + '</span>' : '');
