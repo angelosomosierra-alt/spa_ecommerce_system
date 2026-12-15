@@ -522,11 +522,13 @@ $DESK_MODAL = !empty($DESK_MODAL);
             (!locked && canAdd(main) && !isPkg(main) ? '<button type="button" class="dk-btn sm" data-open="add" data-id="' + main.id + '" style="margin-top:4px;align-self:flex-start;">+ Add service</button>' : '');
         var oweExtra = waiting.concat(done).reduce(function (t, x) { return t + (x.rate_type === 'influencer' ? 0 : x.bill.due); }, 0);
         var totalDue = main.bill.due + oweExtra;
-        // Payment is only ever collected on a guest's LAST open service (same
-        // rule the drawer's Complete button already follows): an earlier
-        // service in the same visit just finishes and hands off, unpaid.
+        // A guest can pay as soon as anything's due, even with a later
+        // service still queued in the same visit -- payNowAs already routes
+        // through payGuestThen/pay_group (scoped to just this guest's name)
+        // whenever sibsOwe(main) isn't empty, which only settles payment
+        // status, never marks the not-yet-started service as done.
         var payBtn = '';
-        if (!locked && totalDue > 0.005 && isLastOpen(main)) {
+        if (!locked && totalDue > 0.005) {
             var discQuick = ['senior', 'pwd', 'employee'].map(function (k) {
                 var row = DISC.filter(function (d) { return d[0] === k; })[0];
                 return '<button type="button" data-dopen="' + k + '" data-id="' + main.id + '">' + esc(row[1]) + '…</button>' +
